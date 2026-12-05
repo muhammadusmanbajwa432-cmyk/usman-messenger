@@ -1,0 +1,540 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chats — Rabt</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="44f4d97f85ee6833===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'read-receipt': '#0284C7',
+        'success': '#00885D',
+        'light-primary': '#004343',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F5C5C',
+        'light-on-primary-container': '#90D2D1',
+        'light-secondary': '#006C49',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#6CF8BB',
+        'light-on-secondary-container': '#00714D',
+        'light-tertiary': '#5E2F16',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#7A452A',
+        'light-on-tertiary-container': '#FFB693',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAF9',
+        'light-on-background': '#191C1C',
+        'light-surface': '#F8FAF9',
+        'light-surface-dim': '#D8DADA',
+        'light-surface-bright': '#F8FAF9',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F4F3',
+        'light-surface-container': '#ECEEED',
+        'light-surface-container-high': '#E6E9E8',
+        'light-surface-container-highest': '#E1E3E2',
+        'light-on-surface': '#191C1C',
+        'light-surface-variant': '#DBE4E4',
+        'light-on-surface-variant': '#3F4948',
+        'light-outline': '#6F7978',
+        'light-outline-variant': '#BFC8C8',
+        'light-inverse-surface': '#2E3131',
+        'light-inverse-on-surface': '#EFF1F0',
+        'light-inverse-primary': '#90D2D1',
+        'dark-primary': '#90D2D1',
+        'dark-on-primary': '#003737',
+        'dark-primary-container': '#0F5C5C',
+        'dark-on-primary-container': '#90D2D1',
+        'dark-secondary': '#4EDEA3',
+        'dark-on-secondary': '#003824',
+        'dark-secondary-container': '#00A572',
+        'dark-on-secondary-container': '#002114',
+        'dark-tertiary': '#FFB693',
+        'dark-on-tertiary': '#50240B',
+        'dark-tertiary-container': '#7A452A',
+        'dark-on-tertiary-container': '#FFB693',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#111414',
+        'dark-on-background': '#E1E3E2',
+        'dark-surface': '#111414',
+        'dark-surface-dim': '#111414',
+        'dark-surface-bright': '#363A3A',
+        'dark-surface-container-lowest': '#0B0F0F',
+        'dark-surface-container-low': '#191C1C',
+        'dark-surface-container': '#1D2020',
+        'dark-surface-container-high': '#272B2A',
+        'dark-surface-container-highest': '#323535',
+        'dark-on-surface': '#E1E3E2',
+        'dark-surface-variant': '#3F4948',
+        'dark-on-surface-variant': '#BFC8C8',
+        'dark-outline': '#899392',
+        'dark-outline-variant': '#3F4948',
+        'dark-inverse-surface': '#E1E3E2',
+        'dark-inverse-on-surface': '#2E3131',
+        'dark-inverse-primary': '#216868',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@400;500;600&amp;family=Red+Hat+Text:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen w-full max-w-md mx-auto bg-light-surface flex flex-col relative">
+
+    <!-- Sticky App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface px-page-margin pt-4 pb-3 border-b border-light-outline-variant/40">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-2">
+          <h1 class="font-headline text-headline-lg-mobile text-light-on-surface" data-design-text-token="headline-lg-mobile">Chats</h1>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-container text-light-primary" title="End-to-end encrypted">
+            <span class="material-symbols-outlined text-label-md" aria-hidden="true">lock</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">E2EE</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Scan QR code" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface hover:bg-light-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">qr_code_scanner</span>
+          </button>
+
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open camera" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface hover:bg-light-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">photo_camera</span>
+          </button>
+
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="More options" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface hover:bg-light-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">more_vert</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search Bar -->
+      <!-- COMPONENT: searchbar-standard -->
+      <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" onsubmit="return false;" class="flex items-center gap-2 w-full px-4 py-2.5 rounded-full bg-light-surface-container-low border border-light-outline-variant focus-within:border-light-primary transition-colors duration-state-change ease-state-change mb-3">
+        <span class="material-symbols-outlined text-title-lg text-light-on-surface-variant" aria-hidden="true">search</span>
+        <input id="chat-search-input" type="search" aria-label="Search chats, usernames, or media" placeholder="Search chats, @usernames, or media..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+        <button type="submit" aria-label="Submit search" class="sr-only">Search</button>
+      </form>
+
+      <!-- Filter Chips -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" role="tablist" aria-label="Chat filters">
+        <!-- COMPONENT: chip-filter-selected -->
+        <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" data-filter="all" type="button" aria-pressed="true" class="filter-chip inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-light-primary text-light-on-primary shrink-0 transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-md" data-design-text-token="label-md">All</span>
+        </button>
+
+        <!-- COMPONENT: chip-action -->
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-filter="unread" type="button" aria-pressed="false" class="filter-chip inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant hover:bg-light-surface-container-high shrink-0 transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-md" data-design-text-token="label-md">Unread</span>
+        </button>
+
+        <!-- COMPONENT: chip-action -->
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-filter="favorites" type="button" aria-pressed="false" class="filter-chip inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant hover:bg-light-surface-container-high shrink-0 transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-md" data-design-text-token="label-md">Favorites</span>
+        </button>
+
+        <!-- COMPONENT: chip-action -->
+        <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-filter="groups" type="button" aria-pressed="false" class="filter-chip inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant hover:bg-light-surface-container-high shrink-0 transition-colors duration-state-change ease-state-change">
+          <span class="font-label text-label-md" data-design-text-token="label-md">Groups</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Conversation List -->
+    <main class="flex-1 pb-24">
+      <!-- Archived Row -->
+      <button type="button" class="w-full flex items-center justify-between px-page-margin py-3 hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change border-b border-light-outline-variant/30">
+        <div class="flex items-center gap-3.5">
+          <span class="w-12 flex items-center justify-center text-light-primary">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">archive</span>
+          </span>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Archived</span>
+        </div>
+        <span class="font-label text-label-md text-light-secondary tabular-nums" data-design-text-token="label-md">2</span>
+      </button>
+
+      <!-- Chat Items -->
+      <ul id="chat-list" class="divide-y divide-light-outline-variant/25" aria-label="Conversations">
+
+        <!-- 1. Zainab Khawaja (Pinned, Online, Unread) -->
+        <li class="chat-row" data-unread="true" data-favorite="true" data-group="false" data-name="zainab khawaja">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-image -->
+              <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Zainab Khawaja" class="w-12 h-12 rounded-full bg-light-surface-variant overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCorz95AsDFsZXrng_r-KkbA_UHsENLr54LIs7g0hR_rDtsLKdngKtF8YBaWGhJVkAEnCeqp3E2k_YdwROvRouLj4J7pgOYuITGIxfKdgYqGsq7vupk-b19qVD0h2cj8Wx-_JwC0-W5LtrkIiKayY_-KforJhJw9snBoNkRu6aerqRgMUw9PRgATCU6DaBAU_tOY9c0UF_A5Kkuu3qf_FEnjIPeenpvluijuYOzgrmQK1S1OVXzuC0" alt="Zainab Khawaja" class="w-full h-full object-cover" data-stitch-original-src="523d82139790dbd8===../../images/avatar_zainab.jpg">
+              </div>
+              <!-- COMPONENT: badge-dot -->
+              <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Online" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-light-secondary ring-2 ring-light-surface"></span>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Zainab Khawaja</span>
+                <span class="font-label text-label-sm text-light-secondary tabular-nums shrink-0" data-design-text-token="label-sm">10:42 AM</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-body text-body-md text-light-on-surface truncate" data-design-text-token="body-md">Are we still on for the NUST meetup?</p>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-label="Pinned">push_pin</span>
+                  <!-- COMPONENT: badge-numeric -->
+                  <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" aria-label="2 unread messages" class="inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-full bg-light-secondary text-light-on-secondary tabular-nums">
+                    <span class="font-label text-label-md" data-design-text-token="label-md">2</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </a>
+        </li>
+
+        <!-- 2. CS-2026 Study Group (Pinned, Group, Unread) -->
+        <li class="chat-row" data-unread="true" data-favorite="false" data-group="true" data-name="cs-2026 study group">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-image -->
+              <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="CS-2026 Study Group" class="w-12 h-12 rounded-full bg-light-surface-variant overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLdV2s1Zl4DUKTQgyJzhFN-iZNX5-FqYhBKSGCexPdn0r-uaEnDgRtSkGuIS8c2NGH9y0LrPbmrhYesF80fjgNDuRe0CqIu3dMHZsTwl6k5D5OGJ5RML_lsDOu7B5HxDta4iBxgYReSDEVCaVPbKqfwbZtm5nOJenTp6bHIlh56g5nMyTSUVi5d26dCY-Ar9lU8eMj8JVPbxCGNQE4XogrY37nZgfnZSXl9hjuDx4PQx6uK7a26lGevtI" alt="CS-2026 Study Group" class="w-full h-full object-cover" data-stitch-original-src="d03ee65bf4c5a2ea===../../images/avatar_group_uni.jpg">
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">CS-2026 Study Group</span>
+                <span class="font-label text-label-sm text-light-secondary tabular-nums shrink-0" data-design-text-token="label-sm">10:18 AM</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="flex items-center gap-1 font-body text-body-md text-light-on-surface-variant truncate" data-design-text-token="body-md">
+                  <span class="material-symbols-outlined text-body-md text-light-primary shrink-0" aria-hidden="true">description</span>
+                  <span class="truncate">Hamza: Uploaded DBMS_Notes.pdf</span>
+                </p>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-label="Pinned">push_pin</span>
+                  <!-- COMPONENT: badge-numeric -->
+                  <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" aria-label="14 unread messages" class="inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-full bg-light-secondary text-light-on-secondary tabular-nums">
+                    <span class="font-label text-label-md" data-design-text-token="label-md">14</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </a>
+        </li>
+
+        <!-- 3. Hamza Tariq (Read receipt blue double tick, Voice note) -->
+        <li class="chat-row" data-unread="false" data-favorite="true" data-group="false" data-name="hamza tariq">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-image -->
+              <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Hamza Tariq" class="w-12 h-12 rounded-full bg-light-surface-variant overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDQFcJEQm8eMHAuT-8R3slAtYZQySvfqs2mhGNxL9wwEbD5BAfP6uIJZvreN9xlvuIPHEvP2YSjhfuz_yw6P1W_91hGT4pBMrCQ5DU4NqFOzP6dRv1zoN6MbAVWfozYury5RmS8-7GT7rbSUmX4Ou0-5sWBVq9yQzUY5tw2ivxxDC2y8orQM89Dum7DpV2MD1hJ1lJkDaICeBc7j0RIyT8VMuGvh7F_Kh0vyoeVNfSD6csDGCg7Gw" alt="Hamza Tariq" class="w-full h-full object-cover" data-stitch-original-src="54b7c7767bb7b3e2===../../images/avatar_hamza.jpg">
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Hamza Tariq</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">9:55 AM</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="flex items-center gap-1 font-body text-body-md text-light-on-surface-variant truncate" data-design-text-token="body-md">
+                  <span class="material-symbols-outlined text-body-md text-read-receipt shrink-0" aria-label="Read">done_all</span>
+                  <span class="material-symbols-outlined text-body-md text-light-primary shrink-0" aria-hidden="true">mic</span>
+                  <span class="truncate tabular-nums">Voice note (0:42)</span>
+                </p>
+              </div>
+            </div>
+          </a>
+        </li>
+
+        <!-- 4. Chaaye & Co. Roastery (Verified Business Account) -->
+        <li class="chat-row" data-unread="false" data-favorite="false" data-group="false" data-name="chaaye &amp; co. roastery">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-image -->
+              <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Chaaye &amp; Co. Roastery" class="w-12 h-12 rounded-full bg-light-surface-variant overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDq3qLK4nTGr6FaS0Q0e4sbpFmWHmCUhJ4EfBM6uFPqFmpTRdB3KRKEp0x5BVOLCa9SOsefyNUnj37y8vjVWcy4hzRyY_AAX5O4ZhyYakqdiNUUywCxLqem2L_cV-3zN-lxYq5R-b1S_1eUW_jpF2NpxYN5whjGbO90nBYHj-udMHOKQ74guuw1BwOAt-1FVc8PPts33GNQdQHNB8pn30bS5IWWbwd7lke4rPdf4CrYL1KilLn91hkS0rz6y4YYOg" alt="Chaaye &amp; Co. Roastery" class="w-full h-full object-cover" data-stitch-original-src="20849c1b452c5794===../../images/avatar_chai_roastery.jpg">
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Chaaye &amp; Co. Roastery</span>
+                  <span class="material-symbols-outlined text-body-md text-light-secondary shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-label="Verified business">verified</span>
+                </div>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">Yesterday</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-body text-body-md text-light-on-surface-variant truncate" data-design-text-token="body-md">Your order #408 is ready for pickup.</p>
+              </div>
+            </div>
+          </a>
+        </li>
+
+        <!-- 5. Ayesha Siddiqui (Delivered double tick) -->
+        <li class="chat-row" data-unread="false" data-favorite="true" data-group="false" data-name="ayesha siddiqui">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-image -->
+              <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Ayesha Siddiqui" class="w-12 h-12 rounded-full bg-light-surface-variant overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrB9E-pjOF2-tsLqFDTM6BP__cmb4vTk5LwjYEbPX_K6tSTazZViUPYWvZi_jOZDlkTEF0uIq8i7Tt4v-raLLd-YSlG2OCsYKAFXOrnoG5-YCYBjquLyam0JGYwvNgSiEt5LYvzcIqTjF7aH2TyNuyyYTJA48FVf8iquI1DqAX_0YtFgmR7Gqgz6D325szEHcYlY1oDDLk_cFOioUjjCtsCEj7w3BpUX0XtYiSqTSiICUR598RtswAw" alt="Ayesha Siddiqui" class="w-full h-full object-cover" data-stitch-original-src="8958d43456eb4983===../../images/avatar_ayesha.jpg">
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Ayesha Siddiqui</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">Yesterday</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="flex items-center gap-1 font-body text-body-md text-light-on-surface-variant truncate" data-design-text-token="body-md">
+                  <span class="material-symbols-outlined text-body-md text-light-on-surface-variant shrink-0" aria-label="Delivered">done_all</span>
+                  <span class="truncate">Shukriya! See you on Friday.</span>
+                </p>
+              </div>
+            </div>
+          </a>
+        </li>
+
+        <!-- 6. Bilal Ahmed (Muted, Sent single tick, Photo) -->
+        <li class="chat-row" data-unread="false" data-favorite="false" data-group="false" data-name="bilal ahmed">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-image -->
+              <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Bilal Ahmed" class="w-12 h-12 rounded-full bg-light-surface-variant overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAypOw6SFgk89g61wSrfqQrrtDbO0Ux4h8us-U22teMw0rbfMUXtpKyNFKjLjeXl7Oq7sL4-Ffq7g7yTVhT-JQlAVa_0EDajKJ0mWxsc0NTba9V05El2sFUbm4jmRipW0JJh5mPMcjqwGLayWcvpd6kxe4-mGC8St56yTOVKLe6r_VBI8fAbCXPjtYuH28s6Npkplp01tKJPmsMtkX0EOGM88bYiF58A7zgNWfKt3DC5kEaJFX5tQ" alt="Bilal Ahmed" class="w-full h-full object-cover" data-stitch-original-src="da2d669d3675ffe6===../../images/avatar_bilal.jpg">
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Bilal Ahmed</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">Tue</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="flex items-center gap-1 font-body text-body-md text-light-on-surface-variant truncate" data-design-text-token="body-md">
+                  <span class="material-symbols-outlined text-body-md text-light-on-surface-variant shrink-0" aria-label="Sent">check</span>
+                  <span class="material-symbols-outlined text-body-md text-light-on-surface-variant shrink-0" aria-hidden="true">image</span>
+                  <span class="truncate">Lahore_sunset.jpg</span>
+                </p>
+                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant shrink-0" aria-label="Muted">notifications_off</span>
+              </div>
+            </div>
+          </a>
+        </li>
+
+        <!-- 7. Rabt Family (Group with Initials Avatar) -->
+        <li class="chat-row" data-unread="false" data-favorite="true" data-group="true" data-name="rabt family">
+          <a href="#" class="flex items-center gap-3.5 px-page-margin py-3.5 min-h-[72px] hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="relative shrink-0">
+              <!-- COMPONENT: avatar-initials -->
+              <div data-component-id="avatar-initials" data-component-type="avatar" data-component-variant="initials" role="img" aria-label="Rabt Family" class="w-12 h-12 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+                <span class="font-title text-title-md" data-design-text-token="title-md">RF</span>
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline justify-between gap-2 mb-0.5">
+                <span class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Rabt Family</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">Mon</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-body text-body-md text-light-on-surface-variant truncate" data-design-text-token="body-md">Ammi: Call me once you reach home</p>
+              </div>
+            </div>
+          </a>
+        </li>
+
+      </ul>
+
+      <!-- Empty State (Hidden by default, shown when search/filter has no matches) -->
+      <div id="empty-state" class="hidden flex-col items-center justify-center text-center px-8 py-16 gap-3">
+        <span class="w-12 h-12 rounded-full bg-light-surface-container flex items-center justify-center text-light-primary">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">chat_bubble_outline</span>
+        </span>
+        <p class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">No matching conversations</p>
+        <p class="font-body text-body-md text-light-on-surface-variant max-w-xs" data-design-text-token="body-md">Try another name, @username, or clear your active filter.</p>
+      </div>
+    </main>
+
+    <!-- Floating Action Button: New Chat -->
+    <div class="fixed bottom-20 right-4 z-20 md:absolute">
+      <!-- COMPONENT: button-with-icon -->
+      <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-label="New chat" class="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-md bg-light-primary text-light-on-primary shadow-md hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">edit_square</span>
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">New chat</span>
+      </button>
+    </div>
+
+    <!-- Bottom Navigation Shell (5 Primary Destinations) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant/60 px-2 py-1.5">
+      <ul class="grid grid-cols-5 items-center">
+        <li>
+          <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 py-1 text-light-primary">
+            <span class="relative inline-flex items-center justify-center px-4 py-1 rounded-full bg-light-primary-container/15">
+              <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">chat_bubble</span>
+              <span class="absolute -top-0.5 right-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums" aria-label="16 unread">16</span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Chats</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-0.5 py-1 text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="relative inline-flex items-center justify-center px-4 py-1 rounded-full">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">donut_large</span>
+              <span class="absolute top-1 right-3.5 w-2 h-2 rounded-full bg-light-secondary" aria-label="New updates"></span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Updates</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-0.5 py-1 min-w-0 text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="inline-flex items-center justify-center px-4 py-1 rounded-full">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">groups</span>
+            </span>
+            <span class="font-label text-label-sm min-w-0 max-w-full truncate" data-design-text-token="label-sm">Communities</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-0.5 py-1 text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="inline-flex items-center justify-center px-4 py-1 rounded-full">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">call</span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Calls</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="flex flex-col items-center justify-center gap-0.5 py-1 text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="inline-flex items-center justify-center px-4 py-1 rounded-full">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">settings</span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      const searchInput = document.getElementById('chat-search-input');
+      const filterChips = document.querySelectorAll('.filter-chip');
+      const chatRows = document.querySelectorAll('.chat-row');
+      const emptyState = document.getElementById('empty-state');
+      let activeFilter = 'all';
+
+      function applyFilters() {
+        const query = (searchInput.value || '').trim().toLowerCase();
+        let visibleCount = 0;
+
+        chatRows.forEach((row) => {
+          const name = row.getAttribute('data-name') || '';
+          const matchesQuery = !query || name.includes(query);
+          const matchesFilter =
+            activeFilter === 'all' ||
+            (activeFilter === 'unread' && row.getAttribute('data-unread') === 'true') ||
+            (activeFilter === 'favorites' && row.getAttribute('data-favorite') === 'true') ||
+            (activeFilter === 'groups' && row.getAttribute('data-group') === 'true');
+
+          const show = matchesQuery && matchesFilter;
+          row.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+
+        emptyState.classList.toggle('hidden', visibleCount > 0);
+        emptyState.classList.toggle('flex', visibleCount === 0);
+      }
+
+      filterChips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          activeFilter = chip.getAttribute('data-filter') || 'all';
+          filterChips.forEach((c) => {
+            const isSelected = c === chip;
+            c.setAttribute('aria-pressed', String(isSelected));
+            c.classList.toggle('bg-light-primary', isSelected);
+            c.classList.toggle('text-light-on-primary', isSelected);
+            c.classList.toggle('bg-light-surface-container', !isSelected);
+            c.classList.toggle('text-light-on-surface-variant', !isSelected);
+          });
+          applyFilters();
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', applyFilters);
+      }
+    })();
+  </script>
+
+
+</body></html>
