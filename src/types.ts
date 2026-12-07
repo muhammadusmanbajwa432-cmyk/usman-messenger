@@ -171,6 +171,7 @@ export interface CommunityItem {
 export interface CallEntry {
   id: string;
   contactId: string;
+  conversationId?: string;
   peerUserId: string;
   contactName: string;
   avatarUrl?: string;

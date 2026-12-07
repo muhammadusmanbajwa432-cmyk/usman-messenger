@@ -1411,7 +1411,7 @@ export default function App() {
             onStartCall={(entry) =>
               handleInitiateCall({
                 peerUserId: entry.peerUserId,
-                conversationId: entry.contactId,
+                conversationId: entry.conversationId,
                 contactName: entry.contactName,
                 avatarUrl: entry.avatarUrl,
                 initials: entry.initials,

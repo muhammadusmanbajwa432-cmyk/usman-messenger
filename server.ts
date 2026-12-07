@@ -90,17 +90,28 @@ function extractCookieToken(req: Request): string | null {
   return null;
 }
 
-function setSessionCookie(res: Response, token: string): void {
+function isHttpsRequest(req: Request): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  return req.secure || forwardedProto === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const attrs = isHttpsRequest(req)
+    ? 'Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=2592000'
+    : 'Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=2592000`
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; ${attrs}`
   );
 }
 
-function clearSessionCookie(res: Response): void {
+function clearSessionCookie(req: Request, res: Response): void {
+  const attrs = isHttpsRequest(req)
+    ? 'Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0'
+    : 'Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
+    `${SESSION_COOKIE_NAME}=; ${attrs}`
   );
 }
 
@@ -334,8 +345,12 @@ async function startServer() {
       /* ---------------- WebRTC Call Signaling ---------------- */
       if (type === 'call:initiate') {
         const targetUserId = typeof msg.targetUserId === 'string' ? msg.targetUserId.trim() : '';
-        const conversationId =
+        const rawConversationId =
           typeof msg.conversationId === 'string' ? msg.conversationId.trim() : undefined;
+        const conversationId =
+          rawConversationId && getConversationForUser(rawConversationId, userId)
+            ? rawConversationId
+            : undefined;
         const callType = msg.callType === 'video' ? 'video' : 'audio';
 
         if (!targetUserId || targetUserId === userId) {
@@ -647,7 +662,7 @@ async function startServer() {
     const ctx = getAuthenticatedSessionContext(token);
     if (!ctx) {
       if (extractCookieToken(req) && !extractBearerToken(req)) {
-        clearSessionCookie(res);
+        clearSessionCookie(req, res);
       }
       res.status(401).json({ error: 'No active session.' });
       return;
@@ -674,7 +689,7 @@ async function startServer() {
         inviteCode: body?.inviteCode,
       });
 
-      setSessionCookie(res, result.token);
+      setSessionCookie(req, res, result.token);
 
       // Notify online users who had saved this phone number that the contact is now on Usman Messenger
       const ownerIds = listContactOwnerIdsForPhone(phoneDigitsOnly(result.user.phone));
@@ -699,7 +714,7 @@ async function startServer() {
         identifier: body?.identifier ?? '',
         password: body?.password ?? '',
       });
-      setSessionCookie(res, result.token);
+      setSessionCookie(req, res, result.token);
       res.json(result);
     } catch (err) {
       next(err);
@@ -710,7 +725,7 @@ async function startServer() {
     if (req.authToken) {
       logoutSession(req.authToken);
     }
-    clearSessionCookie(res);
+    clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 

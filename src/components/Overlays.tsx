@@ -102,7 +102,9 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
         setUsername(existing.username);
       }
     }
-  }, [open, initialTab, prefillContact, contacts]);
+    // Only reset modal form/tab when opening or changing initial target, not when contacts list mutates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialTab, prefillContact]);
 
   // Query registered users directory whenever modal is open or search query changes
   useEffect(() => {

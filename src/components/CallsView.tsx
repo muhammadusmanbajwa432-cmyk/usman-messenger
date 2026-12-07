@@ -8,6 +8,7 @@ interface CallsViewProps {
   onStartCall: (entry: {
     peerUserId: string;
     contactId: string;
+    conversationId?: string;
     contactName: string;
     avatarUrl?: string;
     initials: string;
@@ -158,7 +159,11 @@ export const CallsView: React.FC<CallsViewProps> = ({
                                 ? ' · Declined'
                                 : call.status === 'cancelled'
                                   ? ' · Cancelled'
-                                  : ' · Missed'}
+                                  : call.status === 'busy'
+                                    ? ' · Busy'
+                                    : call.status === 'ended'
+                                      ? ' · Ended'
+                                      : ' · Missed'}
                           </span>
                         </p>
                       </div>
@@ -167,16 +172,17 @@ export const CallsView: React.FC<CallsViewProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
-                          onStartCall({
-                            peerUserId: call.peerUserId,
-                            contactId: call.contactId,
-                            contactName: call.contactName,
-                            avatarUrl: call.avatarUrl,
-                            initials: call.initials,
-                            callType: 'audio',
-                          })
-                        }
+                          onClick={() =>
+                            onStartCall({
+                              peerUserId: call.peerUserId,
+                              contactId: call.contactId,
+                              conversationId: call.conversationId,
+                              contactName: call.contactName,
+                              avatarUrl: call.avatarUrl,
+                              initials: call.initials,
+                              callType: 'audio',
+                            })
+                          }
                         aria-label={`Audio call ${call.contactName}`}
                         className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#C6A66B] hover:bg-white/[0.08] transition-colors"
                       >
@@ -184,16 +190,17 @@ export const CallsView: React.FC<CallsViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          onStartCall({
-                            peerUserId: call.peerUserId,
-                            contactId: call.contactId,
-                            contactName: call.contactName,
-                            avatarUrl: call.avatarUrl,
-                            initials: call.initials,
-                            callType: 'video',
-                          })
-                        }
+                          onClick={() =>
+                            onStartCall({
+                              peerUserId: call.peerUserId,
+                              contactId: call.contactId,
+                              conversationId: call.conversationId,
+                              contactName: call.contactName,
+                              avatarUrl: call.avatarUrl,
+                              initials: call.initials,
+                              callType: 'video',
+                            })
+                          }
                         aria-label={`Video call ${call.contactName}`}
                         className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#C6A66B] hover:bg-white/[0.08] transition-colors"
                       >

@@ -2381,6 +2381,7 @@ export function listCallsForUser(userId: string): CallEntry[] {
     return {
       id: String(r.id),
       contactId: r.conversation_id ? String(r.conversation_id) : peerId,
+      conversationId: r.conversation_id ? String(r.conversation_id) : undefined,
       peerUserId: peerId,
       contactName: peerName,
       avatarUrl: peerAvatar ? String(peerAvatar) : undefined,
