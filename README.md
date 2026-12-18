@@ -30,7 +30,7 @@ The SQLite database and uploaded files are stored under `.data/`.
 
 `vercel.json` selects Vercel's FastAPI preset; no Vite or Node.js build is required.
 
-The current app stores data in a local SQLite database and keeps WebSocket connection state in the running process. Those are not durable or shared across serverless instances. Before using Vercel for production, replace the local database and upload storage with durable services and move realtime state to a shared WebSocket-capable service.
+On Vercel, SQLite data and uploads are written to the function's temporary directory so the app can start without trying to write into its read-only deployment bundle. This is only for a demo: data can disappear between instances or deployments. The app also keeps WebSocket connection state in the running process. Before using Vercel for production, replace local storage with durable services and move realtime state to a shared WebSocket-capable service.
 
 ## Other hosting
 

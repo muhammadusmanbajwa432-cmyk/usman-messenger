@@ -1,16 +1,22 @@
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / ".data"
+DATA_DIR = (
+    Path(tempfile.gettempdir()) / "usman-messenger"
+    if os.environ.get("VERCEL") == "1"
+    else ROOT / ".data"
+)
 DB_PATH = DATA_DIR / "rabt.db"
 UPLOADS_DIR = DATA_DIR / "uploads"
 
