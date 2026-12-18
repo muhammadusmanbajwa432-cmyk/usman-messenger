@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101114" />
+  <title>Usman Messenger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Text:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400..700,0..1&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #101114;
+      --panel: #14161a;
+      --raised: #17191e;
+      --hover: rgba(255,255,255,.055);
+      --active: rgba(198,166,107,.14);
+      --line: rgba(255,255,255,.09);
+      --gold: #c6a66b;
+      --gold2: #d3b67f;
+      --text: #f7f7f7;
+      --muted: rgba(255,255,255,.62);
+      --green: #64c9a2;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); font-family: "Instrument Sans", sans-serif; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .material-symbols-outlined { font-size: 21px; line-height: 1; }
+    .app { display: grid; grid-template-columns: 68px 380px minmax(420px,1fr); height: 100vh; }
+
+    .rail { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 8px; border-right: 1px solid var(--line); background: var(--panel); }
+    .rail-top, .rail-bottom { display: grid; gap: 8px; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; margin: 0 auto 8px; border: 1px solid rgba(198,166,107,.5); border-radius: 12px; background: #101114; color: var(--gold); }
+    .nav-btn { position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+    .nav-btn:hover { background: var(--hover); color: white; }
+    .nav-btn.active { background: var(--active); color: var(--gold); }
+    .badge { position: absolute; right: 3px; top: 3px; min-width: 17px; height: 17px; padding: 0 4px; display: grid; place-items: center; border-radius: 20px; background: var(--gold); color: #101114; font-size: 10px; font-weight: 700; }
+    .avatar { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; object-fit: cover; background: #303238; }
+    .avatar.small { width: 36px; height: 36px; flex-basis: 36px; }
+
+    .sidebar { min-width: 0; border-right: 1px solid var(--line); background: var(--panel); }
+    .side-head { height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 8px; }
+    .side-head h1 { margin: 0; font-family: "Red Hat Text", sans-serif; font-size: 21px; }
+    .head-actions { display: flex; gap: 3px; }
+    .icon-btn { width: 38px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+    .icon-btn:hover { background: var(--hover); color: white; }
+    .icon-btn.gold { color: var(--gold); }
+    .search { margin: 2px 16px 10px; height: 42px; display: flex; align-items: center; gap: 9px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #101114; color: var(--muted); }
+    .search input { width: 100%; border: 0; outline: 0; background: transparent; color: white; }
+    .filters { display: flex; gap: 7px; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: none; }
+    .chip { flex: 0 0 auto; height: 29px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .chip.active { border-color: var(--gold); background: var(--gold); color: #101114; }
+    .chat-list { height: calc(100vh - 139px); overflow-y: auto; padding: 4px 8px 20px; }
+    .chat { position: relative; width: 100%; height: 72px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 12px; padding: 8px 10px; background: transparent; color: var(--text); text-align: left; }
+    .chat:hover { background: var(--hover); }
+    .chat.active { background: var(--active); }
+    .chat-body { min-width: 0; flex: 1; }
+    .chat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .chat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 700; }
+    .chat-time { flex: 0 0 auto; color: var(--muted); font-size: 11.5px; }
+    .chat-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; margin-top: 5px; }
+    .unread { position: absolute; right: 10px; bottom: 9px; min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 999px; background: var(--gold); color: #101114; font-size: 10px; font-weight: 700; }
+    .pin { color: var(--gold); font-size: 14px; vertical-align: -2px; margin-right: 4px; }
+
+    .thread { min-width: 0; display: flex; flex-direction: column; height: 100vh; background: #111316; }
+    .thread-empty { margin: auto; text-align: center; color: var(--muted); }
+    .thread-empty .brand-mark { width: 64px; height: 64px; margin: 0 auto 16px; }
+    .thread-empty h2 { margin: 0; color: white; font-family: "Red Hat Text", sans-serif; font-size: 22px; }
+    .thread-empty p { max-width: 390px; margin: 8px auto 0; font-size: 14px; }
+    .thread-active { display: none; flex-direction: column; height: 100%; }
+    .thread-active.visible { display: flex; }
+    .thread-head { height: 68px; flex: 0 0 68px; display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .contact { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .contact-info { min-width: 0; }
+    .contact-name { font-size: 15px; font-weight: 700; }
+    .contact-status { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .messages { flex: 1; overflow-y: auto; padding: 24px clamp(20px,5vw,70px); background: radial-gradient(circle at 50% 0, rgba(198,166,107,.035), transparent 35%); }
+    .day { width: fit-content; margin: 0 auto 18px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; background: var(--panel); color: var(--muted); font-size: 11px; }
+    .message { width: fit-content; max-width: 68%; margin-bottom: 8px; border-radius: 8px 8px 8px 2px; padding: 8px 10px 6px; background: var(--raised); box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: 14px; }
+    .message.mine { margin-left: auto; border-radius: 8px 8px 2px 8px; background: #3a3427; }
+    .message-meta { margin: 4px 0 0 24px; display: block; text-align: right; color: var(--muted); font-size: 10.5px; }
+    .composer { height: 66px; flex: 0 0 66px; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+    .composer input { height: 44px; flex: 1; border: 1px solid var(--line); border-radius: 12px; outline: 0; background: #101114; color: white; padding: 0 14px; }
+    .send { border: 0; border-radius: 12px; width: 44px; height: 44px; display: grid; place-items: center; background: var(--gold); color: #101114; }
+
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 58px 320px minmax(360px,1fr); }
+    }
+    @media (max-width: 700px) {
+      .app { grid-template-columns: 58px 1fr; }
+      .thread { display: none; position: fixed; inset: 0 0 0 58px; z-index: 10; }
+      .thread.visible { display: flex; }
+      .sidebar { border-right: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <nav class="rail" aria-label="Primary navigation">
+      <div class="rail-top">
+        <div class="brand-mark" aria-label="Usman Messenger">
+          <span class="material-symbols-outlined">chat</span>
+        </div>
+        <button class="nav-btn active" title="Chats"><span class="material-symbols-outlined">chat</span><span class="badge">2</span></button>
+        <button class="nav-btn" title="Updates"><span class="material-symbols-outlined">donut_large</span></button>
+        <button class="nav-btn" title="Communities"><span class="material-symbols-outlined">groups</span></button>
+        <button class="nav-btn" title="Calls"><span class="material-symbols-outlined">call</span></button>
+        <button class="nav-btn" title="Settings"><span class="material-symbols-outlined">settings</span></button>
+      </div>
+      <div class="rail-bottom">
+        <button class="nav-btn" title="QR Connect"><span class="material-symbols-outlined">qr_code_2</span></button>
+        <img class="avatar small" src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80" alt="Your profile" />
+      </div>
+    </nav>
+
+    <aside class="sidebar">
+      <header class="side-head">
+        <h1>Chats</h1>
+        <div class="head-actions">
+          <button class="icon-btn" title="Mark all read"><span class="material-symbols-outlined">done_all</span></button>
+          <button class="icon-btn" title="Camera"><span class="material-symbols-outlined">photo_camera</span></button>
+          <button class="icon-btn gold" title="New chat"><span class="material-symbols-outlined">edit_square</span></button>
+        </div>
+      </header>
+      <label class="search">
+        <span class="material-symbols-outlined">search</span>
+        <input id="search" type="search" placeholder="Search chats, @username, messages..." />
+      </label>
+      <div class="filters" role="tablist">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="unread">Unread</button>
+        <button class="chip" data-filter="favorites">Favorites</button>
+        <button class="chip" data-filter="groups">Groups</button>
+        <button class="chip" data-filter="archived">Archived</button>
+      </div>
+      <div class="chat-list" id="chatList"></div>
+    </aside>
+
+    <main class="thread" id="thread">
+      <div class="thread-empty" id="threadEmpty">
+        <div class="brand-mark"><span class="material-symbols-outlined" style="font-size:34px">chat</span></div>
+        <h2>Usman Messenger</h2>
+        <p>Select a conversation or start a new chat. Your private conversations stay connected and secure.</p>
+      </div>
+      <div class="thread-active" id="threadActive">
+        <header class="thread-head">
+          <div class="contact">
+            <img class="avatar small" id="threadAvatar" alt="" />
+            <div class="contact-info">
+              <div class="contact-name" id="threadName"></div>
+              <div class="contact-status" id="threadStatus"></div>
+            </div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" title="Audio call"><span class="material-symbols-outlined">call</span></button>
+            <button class="icon-btn" title="Video call"><span class="material-symbols-outlined">video_call</span></button>
+            <button class="icon-btn" title="More"><span class="material-symbols-outlined">more_vert</span></button>
+          </div>
+        </header>
+        <div class="messages" id="messages"></div>
+        <form class="composer" id="composer">
+          <button class="icon-btn" type="button" title="Emoji"><span class="material-symbols-outlined">sentiment_satisfied</span></button>
+          <button class="icon-btn" type="button" title="Attach"><span class="material-symbols-outlined">add</span></button>
+          <input id="messageInput" type="text" placeholder="Type a message" autocomplete="off" />
+          <button class="send" type="submit" title="Send"><span class="material-symbols-outlined">send</span></button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const chats = [
+      { name: "Zainab Khawaja", photo: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80", time: "10:42 AM", preview: "Are we still on for the NUST meetup?", unread: 2, favorite: true, status: "online" },
+      { name: "CS-2026 Study Group", photo: "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=120&q=80", time: "10:18 AM", preview: "Ahmed: I shared the lecture notes", unread: 5, group: true, status: "4 new messages" },
+      { name: "Hamza Noor", photo: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80", time: "Yesterday", preview: "The project looks great. I'll review it.", unread: 0, favorite: true, status: "last seen yesterday" },
+      { name: "Ayesha Malik", photo: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80", time: "Yesterday", preview: "Shared a photo", unread: 0, status: "last seen 32 minutes ago" },
+      { name: "Usman & Siblings", photo: "https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?auto=format&fit=crop&w=120&q=80", time: "Monday", preview: "Mama: Dinner at 8?", unread: 0, group: true, status: "6 participants" },
+      { name: "Daniyal Ahmed", photo: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=120&q=80", time: "Sunday", preview: "Voice message", unread: 0, status: "last seen Friday" }
+    ];
+    let activeFilter = "all";
+    let selected = null;
+
+    function renderChats() {
+      const query = document.querySelector("#search").value.trim().toLowerCase();
+      const filtered = chats.filter(chat => {
+        if (query && !(`${chat.name} ${chat.preview}`).toLowerCase().includes(query)) return false;
+        if (activeFilter === "unread" && !chat.unread) return false;
+        if (activeFilter === "favorites" && !chat.favorite) return false;
+        if (activeFilter === "groups" && !chat.group) return false;
+        return true;
+      });
+
+      document.querySelector("#chatList").innerHTML = filtered.map((chat, index) => `
+        <button class="chat ${selected === chat.name ? "active" : ""}" data-name="${chat.name}">
+          <img class="avatar" src="${chat.photo}" alt="" />
+          <div class="chat-body">
+            <div class="chat-row">
+              <span class="chat-name">${chat.name}</span>
+              <span class="chat-time">${chat.time}</span>
+            </div>
+            <div class="chat-preview">${chat.preview}</div>
+          </div>
+          ${chat.unread ? `<span class="unread">${chat.unread}</span>` : ""}
+        </button>
+      `).join("");
+
+      document.querySelectorAll(".chat").forEach(button => {
+        button.addEventListener("click", () => openChat(button.dataset.name));
+      });
+    }
+
+    function openChat(name) {
+      selected = name;
+      const chat = chats.find(item => item.name === name);
+      document.querySelector("#threadEmpty").style.display = "none";
+      document.querySelector("#threadActive").classList.add("visible");
+      document.querySelector("#thread").classList.add("visible");
+      document.querySelector("#threadAvatar").src = chat.photo;
+      document.querySelector("#threadName").textContent = chat.name;
+      document.querySelector("#threadStatus").textContent = chat.status;
+      document.querySelector("#messages").innerHTML = `
+        <div class="day">Today</div>
+        <div class="message">Hey! Hope your day is going well.<span class="message-meta">10:31 AM</span></div>
+        <div class="message mine">It is, thank you! Are we still meeting later?<span class="message-meta">10:33 AM ✓✓</span></div>
+        <div class="message">${chat.preview}<span class="message-meta">10:42 AM</span></div>
+      `;
+      renderChats();
+    }
+
+    document.querySelector("#search").addEventListener("input", renderChats);
+    document.querySelectorAll(".chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        activeFilter = chip.dataset.filter;
+        document.querySelectorAll(".chip").forEach(item => item.classList.toggle("active", item === chip));
+        renderChats();
+      });
+    });
+
+    document.querySelectorAll(".nav-btn").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach(item => item.classList.remove("active"));
+        button.classList.add("active");
+      });
+    });
+
+    document.querySelector("#composer").addEventListener("submit", event => {
+      event.preventDefault();
+      const input = document.querySelector("#messageInput");
+      const text = input.value.trim();
+      if (!text) return;
+      const messages = document.querySelector("#messages");
+      const message = document.createElement("div");
+      message.className = "message mine";
+      message.innerHTML = `${text.replace(/[<>&"]/g, char => ({ "<":"&lt;", ">":"&gt;", "&":"&amp;", '"':"&quot;" }[char]))}<span class="message-meta">Now ✓</span>`;
+      messages.appendChild(message);
+      input.value = "";
+      messages.scrollTop = messages.scrollHeight;
+    });
+
+    renderChats();
+  </script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
+
+# Run and deploy your AI Studio app
+
+This contains everything you need to run your app locally.
+
+View your app in AI Studio: https://ai.studio/apps/c014a954-61c5-40c8-902d-11732f25892c
+
+## Run Locally
+
+**Prerequisites:** Node.js 22.12 or newer
+npm.cmd run dev
+
+1. Install dependencies:
+   `npm install`
+2. Start the full-stack app:
+   `npm run dev`
+3. Open `http://localhost:3000` in your browser.
+
+The Express API, WebSocket server, and Vite frontend run together from `server.ts`. The app creates its local SQLite database at `.data/rabt.db`. A Gemini API key is not currently required to run this project.
+
+On Windows PowerShell, if `npm` is blocked by the script execution policy, use `npm.cmd` instead (for example, `npm.cmd install` and `npm.cmd run dev`).
+
+## Deployment
+
+This app requires the Express API and WebSocket server in `server.ts`, as well as its SQLite database. The current Firebase Hosting configuration serves only the static frontend from `dist`; its catch-all rewrite does not start or proxy to the backend. Deploying with Firebase Hosting alone will therefore make sign-in, registration, and other `/api` requests fail.
+
+For production, deploy `server.ts` as a persistent Node.js service that supports WebSockets and durable database storage, then configure the frontend host to route `/api/**` and `/ws` to that service. Do not use an ephemeral local SQLite file for production data.

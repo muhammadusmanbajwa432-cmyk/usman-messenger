@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% block title %}Usman Messenger{% endblock %}
+
+{% block content %}
+<div class="app-shell">
+  <!-- Left Navigation Rail -->
+  <nav class="nav-rail" aria-label="Primary navigation">
+    <div class="nav-rail-group">
+      <div style="margin-bottom: 10px;" title="Usman Messenger">
+        <svg width="34" height="34" viewBox="0 0 48 48" fill="none">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="#101114" stroke="#C6A66B" stroke-width="1.5"/>
+          <path d="M21 11H34.5C37.26 11 39.5 13.24 39.5 16V24C39.5 26.76 37.26 29 34.5 29H33.2L36.5 33.2L29.2 29H21C18.24 29 16 26.76 16 24V16C16 13.24 18.24 11 21 11Z" fill="#C6A66B"/>
+          <path d="M13.5 19H27C29.76 19 32 21.24 32 24V31C32 33.76 29.76 36 27 36H19L12.5 40.2L14.5 36H13.5C10.74 36 8.5 33.76 8.5 31V24C8.5 21.24 10.74 19 13.5 19Z" fill="#FFFFFF" stroke="#101114" stroke-width="2.4" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <button class="nav-btn active" data-nav="chats" title="Chats">
+        <span class="material-symbols-outlined">chat</span>
+        <span id="navUnreadBadge" class="nav-badge {{ '' if total_unread > 0 else 'hidden' }}">{{ total_unread }}</span>
+      </button>
+      <button class="nav-btn" data-nav="updates" title="Updates">
+        <span class="material-symbols-outlined">donut_large</span>
+      </button>
+      <button class="nav-btn" data-nav="communities" title="Communities">
+        <span class="material-symbols-outlined">groups</span>
+      </button>
+      <button class="nav-btn" data-nav="calls" title="Calls">
+        <span class="material-symbols-outlined">call</span>
+      </button>
+      <button class="nav-btn" data-nav="settings" title="Settings">
+        <span class="material-symbols-outlined">settings</span>
+      </button>
+    </div>
+
+    <div class="nav-rail-group nav-rail-bottom">
+      <button class="nav-btn" id="btnOpenQr" title="QR Connect">
+        <span class="material-symbols-outlined">qr_code_2</span>
+      </button>
+      <button class="nav-btn" data-nav="settings" title="{{ user.displayName }}">
+        <div class="avatar sm">{{ user.initials }}</div>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Middle Sidebar Pane -->
+  <aside class="sidebar-pane">
+    <!-- CHATS VIEW -->
+    <section id="view-chats" class="sidebar-section" style="display:flex;flex-direction:column;height:100%;">
+      <div class="pane-header">
+        <div class="pane-title">Chats</div>
+        <div style="display:flex;gap:4px;">
+          <button class="icon-btn" id="btnMarkAllRead" title="Mark all read">
+            <span class="material-symbols-outlined">done_all</span>
+          </button>
+          <button class="icon-btn" id="btnOpenCamera" title="Camera / Photo status">
+            <span class="material-symbols-outlined">photo_camera</span>
+          </button>
+          <button class="icon-btn gold" id="btnNewChat" title="New chat or group">
+            <span class="material-symbols-outlined">edit_square</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <div class="search-box">
+          <span class="material-symbols-outlined" style="color:var(--text-muted);font-size:18px;">search</span>
+          <input id="chatSearchInput" type="text" placeholder="Search chats, @username, messages..." />
+        </div>
+      </div>
+
+      <div class="filter-row no-scrollbar">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="unread">Unread</button>
+        <button class="chip" data-filter="favorites">Favorites</button>
+        <button class="chip" data-filter="groups">Groups</button>
+        <button class="chip" id="btnToggleArchived">Archived</button>
+      </div>
+
+      <div id="chatListContainer" class="pane-scroll">
+        {% if conversations %}
+          {% for conv in conversations %}
+          <button class="chat-item" data-chat-id="{{ conv.id }}">
+            <div class="avatar">
+              {{ conv.initials }}
+              {% if conv.isOnline %}<span class="online-dot"></span>{% endif %}
+            </div>
+            <div class="chat-item-body">
+              <div class="chat-item-top">
+                <span class="chat-item-name">{{ conv.name }}</span>
+                <span class="chat-item-time">{{ conv.lastMessageTime }}</span>
+              </div>
+              <div class="chat-item-bottom">
+                <span class="chat-item-preview">{{ conv.lastMessageText or 'No messages yet' }}</span>
+                {% if conv.unreadCount > 0 %}
+                <span class="unread-pill">{{ conv.unreadCount }}</span>
+                {% endif %}
+              </div>
+            </div>
+          </button>
+          {% endfor %}
+        {% else %}
+          <div style="padding:36px 20px;text-align:center;color:var(--text-secondary);font-size:13.5px;">
+            No conversations yet. Click the compose icon above to start a chat or save a contact.
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- UPDATES VIEW -->
+    <section id="view-updates" class="sidebar-section hidden" style="display:flex;flex-direction:column;height:100%;">
+      <div class="pane-header">
+        <div class="pane-title">Updates</div>
+        <button class="icon-btn gold" id="btnAddStatus" title="Post status">
+          <span class="material-symbols-outlined">add_circle</span>
+        </button>
+      </div>
+      <div class="pane-scroll" id="updatesContainer"></div>
+    </section>
+
+    <!-- COMMUNITIES VIEW -->
+    <section id="view-communities" class="sidebar-section hidden" style="display:flex;flex-direction:column;height:100%;">
+      <div class="pane-header">
+        <div class="pane-title">Communities</div>
+      </div>
+      <div class="pane-scroll" id="communitiesContainer">
+        {% for comm in communities %}
+        <div class="section-card">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+            <div class="avatar">{{ comm.initials }}</div>
+            <div>
+              <div style="font-weight:700;font-size:15px;">{{ comm.name }}</div>
+              <div style="font-size:12px;color:var(--text-secondary);">{{ comm.memberCount }} members</div>
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">{{ comm.description }}</div>
+          {% for grp in comm.groups %}
+          <div style="padding:8px 10px;border-radius:10px;background:var(--bg-base);margin-top:6px;display:flex;justify-content:space-between;align-items:center;">
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:600;">{{ grp.name }}</div>
+              <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ grp.lastMessage }}</div>
+            </div>
+            <span style="font-size:11px;color:var(--text-muted);flex-shrink:0;margin-left:8px;">{{ grp.timestamp }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- CALLS VIEW -->
+    <section id="view-calls" class="sidebar-section hidden" style="display:flex;flex-direction:column;height:100%;">
+      <div class="pane-header">
+        <div class="pane-title">Calls</div>
+        <button class="icon-btn" id="btnClearCalls" title="Clear call log">
+          <span class="material-symbols-outlined">delete_sweep</span>
+        </button>
+      </div>
+      <div class="pane-scroll" id="callsContainer"></div>
+    </section>
+
+    <!-- SETTINGS VIEW -->
+    <section id="view-settings" class="sidebar-section hidden" style="display:flex;flex-direction:column;height:100%;">
+      <div class="pane-header">
+        <div class="pane-title">Settings</div>
+      </div>
+      <div class="pane-scroll" id="settingsContainer"></div>
+    </section>
+  </aside>
+
+  <!-- Right Chat Thread Pane -->
+  <main id="threadPane" class="thread-pane">
+    <div id="threadEmpty" class="thread-empty">
+      <svg width="64" height="64" viewBox="0 0 48 48" fill="none" style="margin-bottom:16px;">
+        <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="#101114" stroke="#C6A66B" stroke-width="1.5"/>
+        <path d="M21 11H34.5C37.26 11 39.5 13.24 39.5 16V24C39.5 26.76 37.26 29 34.5 29H33.2L36.5 33.2L29.2 29H21C18.24 29 16 26.76 16 24V16C16 13.24 18.24 11 21 11Z" fill="#C6A66B"/>
+        <path d="M13.5 19H27C29.76 19 32 21.24 32 24V31C32 33.76 29.76 36 27 36H19L12.5 40.2L14.5 36H13.5C10.74 36 8.5 33.76 8.5 31V24C8.5 21.24 10.74 19 13.5 19Z" fill="#FFFFFF" stroke="#101114" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
+      <div style="font-family:var(--font-display);font-size:22px;font-weight:700;">Usman Messenger</div>
+      <div style="color:var(--text-secondary);font-size:14px;max-width:360px;margin-top:8px;">
+        Select a conversation or start a new chat. All messages and WebRTC calls are secured with end-to-end verification.
+      </div>
+    </div>
+
+    <div id="threadActive" class="hidden" style="position:relative;display:flex;flex-direction:column;height:100%;">
+      <header class="thread-header">
+        <div class="thread-header-left">
+          <button class="icon-btn mobile-back-btn" id="btnMobileBack" title="Back">
+            <span class="material-symbols-outlined">arrow_back</span>
+          </button>
+          <div class="avatar sm" id="threadAvatar">UM</div>
+          <div style="min-width:0;">
+            <div id="threadName" style="font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            <div id="threadSubtitle" style="font-size:12px;color:var(--text-secondary);"></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="icon-btn" id="btnAudioCall" title="Audio call">
+            <span class="material-symbols-outlined">call</span>
+          </button>
+          <button class="icon-btn" id="btnVideoCall" title="Video call">
+            <span class="material-symbols-outlined">videocam</span>
+          </button>
+          <button class="icon-btn gold" id="btnE2eeModal" title="Verify safety number">
+            <span class="material-symbols-outlined">verified_user</span>
+          </button>
+          <button class="icon-btn" id="btnChatActions" title="Chat options">
+            <span class="material-symbols-outlined">more_vert</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="threadMessages" class="thread-messages"></div>
+
+      <div id="dropOverlay" class="drop-overlay hidden">
+        <span class="material-symbols-outlined" style="font-size:42px;color:var(--gold);">cloud_upload</span>
+        <div style="font-weight:700;font-size:16px;margin-top:8px;">Drop files or pictures to send</div>
+      </div>
+
+      <div class="composer-wrap" style="position:relative;">
+        <div id="emojiPickerPopover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker">
+          <div class="emoji-popover-header">
+            <input id="emojiSearchInput" class="input" type="text" placeholder="Search emojis..." style="padding:7px 10px;font-size:13px;" />
+          </div>
+          <div class="emoji-tabs no-scrollbar" id="emojiTabs">
+            {% for cat in emoji_categories %}
+            <button type="button" class="emoji-tab {{ 'active' if loop.first else '' }}" data-emoji-cat="{{ cat.id }}" title="{{ cat.label }}">{{ cat.icon }}</button>
+            {% endfor %}
+          </div>
+          <div class="emoji-grid" id="emojiGrid"></div>
+        </div>
+
+        <div id="replyBanner" class="reply-banner hidden">
+          <div style="min-width:0;">
+            <div id="replyBannerAuthor" style="font-weight:600;color:var(--gold);"></div>
+            <div id="replyBannerSnippet" style="color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+          </div>
+          <button class="icon-btn" id="btnCancelReply" title="Cancel reply">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <div id="stagedFilesBar" class="staged-files-bar hidden"></div>
+
+        <input id="imageFileInput" type="file" accept="image/*" multiple class="hidden" />
+        <input id="anyFileInput" type="file" multiple class="hidden" />
+
+        <form id="composerForm" class="composer-row">
+          <button type="button" class="icon-btn" id="btnEmojiPicker" title="Emojis">
+            <span class="material-symbols-outlined">sentiment_satisfied</span>
+          </button>
+          <button type="button" class="icon-btn" id="btnSendPicture" title="Send picture">
+            <span class="material-symbols-outlined">image</span>
+          </button>
+          <button type="button" class="icon-btn" id="btnAttachMenu" title="Attach file or more">
+            <span class="material-symbols-outlined">attach_file</span>
+          </button>
+          <input id="composerInput" class="composer-input" type="text" placeholder="Write a message, drop a file, or pick an emoji..." autocomplete="off" />
+          <button type="submit" id="btnSendMessage" class="btn btn-primary" style="padding:10px 14px;" title="Send">
+            <span class="material-symbols-outlined">send</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Generic Modal Container -->
+<div id="modalBackdrop" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div id="modalTitle" class="modal-title"></div>
+      <button class="icon-btn" id="btnCloseModal"><span class="material-symbols-outlined">close</span></button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Call Overlay -->
+<div id="callOverlay" class="call-overlay hidden">
+  <div style="text-align:center;">
+    <div id="callPeerName" style="font-family:var(--font-display);font-size:24px;font-weight:700;"></div>
+    <div id="callStatusText" style="font-size:14px;color:var(--gold);margin-top:6px;"></div>
+  </div>
+
+  <div class="call-video-stage">
+    <div id="callAudioAvatar" class="avatar lg" style="width:96px;height:96px;font-size:30px;">UM</div>
+    <video id="remoteVideo" class="hidden" autoplay playsinline></video>
+    <video id="localVideo" class="hidden" autoplay muted playsinline></video>
+  </div>
+
+  <div class="call-controls">
+    <button id="btnCallAccept" class="call-circle-btn accept hidden" title="Accept"><span class="material-symbols-outlined">call</span></button>
+    <button id="btnCallMute" class="call-circle-btn" title="Mute / Unmute"><span class="material-symbols-outlined">mic</span></button>
+    <button id="btnCallVideoToggle" class="call-circle-btn" title="Toggle Video"><span class="material-symbols-outlined">videocam</span></button>
+    <button id="btnCallEnd" class="call-circle-btn end" title="End Call"><span class="material-symbols-outlined">call_end</span></button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.__INITIAL_STATE__ = {{ initial_state_json | safe }};
+</script>
+<script src="/static/js/app.js"></script>
+{% endblock %}

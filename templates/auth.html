@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Sign In — Usman Messenger{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="brand-header">
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-label="Usman Messenger logo">
+        <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="#101114" stroke="#C6A66B" stroke-width="1.5"/>
+        <path d="M21 11H34.5C37.26 11 39.5 13.24 39.5 16V24C39.5 26.76 37.26 29 34.5 29H33.2L36.5 33.2L29.2 29H21C18.24 29 16 26.76 16 24V16C16 13.24 18.24 11 21 11Z" fill="#C6A66B"/>
+        <path d="M13.5 19H27C29.76 19 32 21.24 32 24V31C32 33.76 29.76 36 27 36H19L12.5 40.2L14.5 36H13.5C10.74 36 8.5 33.76 8.5 31V24C8.5 21.24 10.74 19 13.5 19Z" fill="#FFFFFF" stroke="#101114" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="brand-title">Usman Messenger</div>
+        <div class="brand-subtitle">Private. Secure. Connected.</div>
+      </div>
+    </div>
+
+    {% if invite_info %}
+    <div class="alert-banner">
+      <strong>{{ invite_info.inviterName }}</strong> invited you to connect on Usman Messenger. Create your account to start chatting.
+    </div>
+    {% endif %}
+
+    <div class="segmented" role="tablist">
+      <button type="button" id="tabLogin" class="segmented-btn {{ '' if invite_info else 'active' }}">Sign In</button>
+      <button type="button" id="tabRegister" class="segmented-btn {{ 'active' if invite_info else '' }}">Create Account</button>
+    </div>
+
+    <div id="authError" class="alert-banner alert-error hidden"></div>
+
+    <form id="authForm">
+      <input type="hidden" id="inviteCode" value="{{ invite_code or '' }}" />
+
+      <div id="loginFields" class="{{ 'hidden' if invite_info else '' }}">
+        <div class="field-group">
+          <label class="field-label" for="loginIdentifier">Phone number or @username</label>
+          <input class="input" id="loginIdentifier" type="text" placeholder="@usman or +92 300 1234567" autocomplete="username" />
+        </div>
+      </div>
+
+      <div id="registerFields" class="{{ '' if invite_info else 'hidden' }}">
+        <div class="field-group">
+          <label class="field-label" for="regDisplayName">Display Name</label>
+          <input class="input" id="regDisplayName" type="text" placeholder="Usman Ali" value="{{ invite_info.contactName if invite_info else '' }}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="regPhone">Phone Number</label>
+          <input class="input" id="regPhone" type="tel" placeholder="+92 300 1234567" value="{{ invite_info.phone if invite_info else '' }}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="regUsername">@username</label>
+          <input class="input" id="regUsername" type="text" placeholder="@usman.ali" />
+          <div id="usernameHint" class="helper-text">Letters, numbers, dots, underscores (3-24 chars).</div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="authPassword">Password</label>
+        <input class="input" id="authPassword" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+      </div>
+
+      <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full">
+        {{ 'Create Account' if invite_info else 'Sign In' }}
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/auth.js"></script>
+{% endblock %}
