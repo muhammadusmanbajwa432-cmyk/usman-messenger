@@ -4,17 +4,18 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from server import database
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = (
     Path(tempfile.gettempdir()) / "usman-messenger"
-    if os.environ.get("VERCEL") == "1"
+    if os.environ.get("VERCEL")
     else ROOT / ".data"
 )
 DB_PATH = DATA_DIR / "rabt.db"
@@ -131,118 +132,115 @@ def _verify_password(password, stored_hash, salt):
     return hmac.compare_digest(bytes.fromhex(derived), bytes.fromhex(stored_hash))
 
 
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, display_name TEXT NOT NULL, username TEXT NOT NULL,
+  normalized_username TEXT NOT NULL UNIQUE, phone TEXT NOT NULL,
+  normalized_phone TEXT NOT NULL UNIQUE, phone_digits TEXT NOT NULL UNIQUE,
+  about TEXT NOT NULL DEFAULT 'Hey there! I am using Usman Messenger.',
+  avatar_url TEXT, initials TEXT NOT NULL, password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL, safety_number TEXT NOT NULL, last_seen TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  read_receipts INTEGER NOT NULL DEFAULT 1, last_seen_visibility TEXT NOT NULL DEFAULT 'Everyone',
+  disappearing_timer TEXT NOT NULL DEFAULT 'Off', message_tones INTEGER NOT NULL DEFAULT 1,
+  group_notifications INTEGER NOT NULL DEFAULT 1, show_previews INTEGER NOT NULL DEFAULT 1,
+  cache_size_mb INTEGER NOT NULL DEFAULT 24, is_dark_mode INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS contacts (
+  id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, phone TEXT NOT NULL, normalized_phone TEXT NOT NULL,
+  phone_digits TEXT NOT NULL, username TEXT NOT NULL, normalized_username TEXT NOT NULL,
+  about TEXT, initials TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE(owner_user_id, phone_digits)
+);
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY, inviter_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, phone TEXT NOT NULL,
+  phone_digits TEXT NOT NULL, invite_code TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+  accepted_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  UNIQUE(inviter_user_id, contact_id)
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, is_group INTEGER NOT NULL DEFAULT 0, title TEXT, username TEXT,
+  about TEXT, direct_key TEXT UNIQUE, safety_number TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversation_participants (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  is_pinned INTEGER NOT NULL DEFAULT 0, is_favorite INTEGER NOT NULL DEFAULT 0,
+  is_muted INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0,
+  marked_unread INTEGER NOT NULL DEFAULT 0, joined_at TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+  text TEXT NOT NULL, created_at TEXT NOT NULL, attachment_json TEXT, reply_to_json TEXT,
+  seq INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS message_receipts (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  delivered_at TEXT, opened_locally_at TEXT, read_at TEXT,
+  PRIMARY KEY (message_id, recipient_id)
+);
+CREATE TABLE IF NOT EXISTS message_reactions (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, emoji TEXT NOT NULL,
+  PRIMARY KEY (message_id, user_id, emoji)
+);
+CREATE TABLE IF NOT EXISTS message_stars (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (message_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS calls (
+  id TEXT PRIMARY KEY, caller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  callee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+  call_type TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
+  answered_at TEXT, ended_at TEXT, duration_seconds INTEGER,
+  hidden_for_caller INTEGER NOT NULL DEFAULT 0, hidden_for_callee INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS usernames (
+  normalized_username TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, change_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  original_name TEXT NOT NULL, stored_name TEXT NOT NULL, content_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usernames_user_id ON usernames(user_id);
+CREATE INDEX IF NOT EXISTS idx_participants_user_id ON conversation_participants(user_id);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, seq);
+CREATE INDEX IF NOT EXISTS idx_receipts_recipient ON message_receipts(recipient_id);
+CREATE INDEX IF NOT EXISTS idx_contacts_phone_digits ON contacts(phone_digits);
+CREATE INDEX IF NOT EXISTS idx_calls_caller ON calls(caller_id);
+CREATE INDEX IF NOT EXISTS idx_calls_callee ON calls(callee_id);
+INSERT INTO usernames (normalized_username, username, user_id, created_at, updated_at, change_count)
+  SELECT normalized_username, username, id, created_at, created_at, 0 FROM users WHERE true
+  ON CONFLICT DO NOTHING;
+"""
+
+
 def get_db():
     global _db
-    if _db is not None:
-        return _db
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30, isolation_level=None)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode = WAL")
-    db.execute("PRAGMA foreign_keys = ON")
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").fetchone():
-        db.executescript("""
-            DROP TABLE IF EXISTS messages;
-            DROP TABLE IF EXISTS conversations;
-            DROP TABLE IF EXISTS contacts;
-            DROP TABLE IF EXISTS app_settings;
-        """)
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS users (
-          id TEXT PRIMARY KEY, display_name TEXT NOT NULL, username TEXT NOT NULL,
-          normalized_username TEXT NOT NULL UNIQUE, phone TEXT NOT NULL,
-          normalized_phone TEXT NOT NULL UNIQUE, phone_digits TEXT NOT NULL UNIQUE,
-          about TEXT NOT NULL DEFAULT 'Hey there! I am using Usman Messenger.',
-          avatar_url TEXT, initials TEXT NOT NULL, password_hash TEXT NOT NULL,
-          password_salt TEXT NOT NULL, safety_number TEXT NOT NULL, last_seen TEXT,
-          created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS sessions (
-          token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          created_at TEXT NOT NULL, expires_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS user_settings (
-          user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-          read_receipts INTEGER NOT NULL DEFAULT 1, last_seen_visibility TEXT NOT NULL DEFAULT 'Everyone',
-          disappearing_timer TEXT NOT NULL DEFAULT 'Off', message_tones INTEGER NOT NULL DEFAULT 1,
-          group_notifications INTEGER NOT NULL DEFAULT 1, show_previews INTEGER NOT NULL DEFAULT 1,
-          cache_size_mb INTEGER NOT NULL DEFAULT 24, is_dark_mode INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS contacts (
-          id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          name TEXT NOT NULL, phone TEXT NOT NULL, normalized_phone TEXT NOT NULL,
-          phone_digits TEXT NOT NULL, username TEXT NOT NULL, normalized_username TEXT NOT NULL,
-          about TEXT, initials TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-          UNIQUE(owner_user_id, phone_digits)
-        );
-        CREATE TABLE IF NOT EXISTS invites (
-          id TEXT PRIMARY KEY, inviter_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, phone TEXT NOT NULL,
-          phone_digits TEXT NOT NULL, invite_code TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
-          accepted_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-          UNIQUE(inviter_user_id, contact_id)
-        );
-        CREATE TABLE IF NOT EXISTS conversations (
-          id TEXT PRIMARY KEY, is_group INTEGER NOT NULL DEFAULT 0, title TEXT, username TEXT,
-          about TEXT, direct_key TEXT UNIQUE, safety_number TEXT NOT NULL,
-          created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS conversation_participants (
-          conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          is_pinned INTEGER NOT NULL DEFAULT 0, is_favorite INTEGER NOT NULL DEFAULT 0,
-          is_muted INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0,
-          marked_unread INTEGER NOT NULL DEFAULT 0, joined_at TEXT NOT NULL,
-          PRIMARY KEY (conversation_id, user_id)
-        );
-        CREATE TABLE IF NOT EXISTS messages (
-          id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-          sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL,
-          text TEXT NOT NULL, created_at TEXT NOT NULL, attachment_json TEXT, reply_to_json TEXT,
-          seq INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS message_receipts (
-          message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-          recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          delivered_at TEXT, opened_locally_at TEXT, read_at TEXT,
-          PRIMARY KEY (message_id, recipient_id)
-        );
-        CREATE TABLE IF NOT EXISTS message_reactions (
-          message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, emoji TEXT NOT NULL,
-          PRIMARY KEY (message_id, user_id, emoji)
-        );
-        CREATE TABLE IF NOT EXISTS message_stars (
-          message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          PRIMARY KEY (message_id, user_id)
-        );
-        CREATE TABLE IF NOT EXISTS calls (
-          id TEXT PRIMARY KEY, caller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          callee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
-          call_type TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL,
-          answered_at TEXT, ended_at TEXT, duration_seconds INTEGER,
-          hidden_for_caller INTEGER NOT NULL DEFAULT 0, hidden_for_callee INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS usernames (
-          normalized_username TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE,
-          user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-          created_at TEXT NOT NULL, updated_at TEXT NOT NULL, change_count INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS uploads (
-          id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          original_name TEXT NOT NULL, stored_name TEXT NOT NULL, content_type TEXT NOT NULL,
-          size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_usernames_user_id ON usernames(user_id);
-        INSERT OR IGNORE INTO usernames (normalized_username, username, user_id, created_at, updated_at, change_count)
-          SELECT normalized_username, username, id, created_at, created_at, 0 FROM users;
-    """)
-    _db = db
-    return db
+    if _db is None:
+        db = database.connect(DB_PATH)
+        db.create_schema(SCHEMA)
+        _db = db
+    return _db
 
 
 def _user(row):
@@ -271,7 +269,7 @@ def get_user_settings(user_id):
         raise AppError("User not found.", 404)
     settings = db.execute("SELECT * FROM user_settings WHERE user_id=?", (user_id,)).fetchone()
     if not settings:
-        db.execute("INSERT OR IGNORE INTO user_settings (user_id, is_dark_mode) VALUES (?, 0)", (user_id,))
+        db.execute("INSERT INTO user_settings (user_id, is_dark_mode) VALUES (?, 0) ON CONFLICT DO NOTHING", (user_id,))
         db.commit()
         settings = db.execute("SELECT * FROM user_settings WHERE user_id=?", (user_id,)).fetchone()
     return {
@@ -370,7 +368,7 @@ def register_user(data):
     user_id, now = uid("usr"), now_iso()
     password_hash, salt = _password_hash(password)
     about = (data.get("about") or "").strip() or "Hey there! I am using Usman Messenger."
-    db.execute("BEGIN IMMEDIATE")
+    db.begin_write()
     try:
         if db.execute("SELECT 1 FROM users WHERE phone_digits=?", (digits,)).fetchone():
             raise AppError("An account with this phone number already exists.", 409)
@@ -388,6 +386,9 @@ def register_user(data):
         db.execute("UPDATE invites SET accepted_by_user_id=? WHERE phone_digits=? OR (? != '' AND invite_code=?)",
                    (user_id, digits, invite, invite))
         db.commit()
+    except database.INTEGRITY_ERRORS as exc:
+        db.rollback()
+        raise AppError("An account with this phone number or @username already exists.", 409) from exc
     except Exception:
         db.rollback()
         raise
@@ -412,7 +413,7 @@ def change_user_username(user_id, data):
     if normalized == row["normalized_username"]:
         return {"user": _user(row), **get_user_settings(user_id), "unchanged": True}
     now = now_iso()
-    db.execute("BEGIN IMMEDIATE")
+    db.begin_write()
     try:
         if db.execute("SELECT 1 FROM usernames WHERE normalized_username=? AND user_id!=?", (normalized, user_id)).fetchone() or db.execute("SELECT 1 FROM users WHERE normalized_username=? AND id!=?", (normalized, user_id)).fetchone():
             raise AppError("This @username is already permanently registered to another account. Your original username was kept.", 409)
@@ -423,6 +424,9 @@ def change_user_username(user_id, data):
         else:
             db.execute("INSERT INTO usernames VALUES (?, ?, ?, ?, ?, 1)", (normalized, normalized, user_id, row["created_at"], now))
         db.commit()
+    except database.INTEGRITY_ERRORS as exc:
+        db.rollback()
+        raise AppError("This @username is already registered to another account. Your original username was kept.", 409) from exc
     except Exception:
         db.rollback()
         raise
@@ -443,7 +447,7 @@ def login_user(data):
         row = db.execute("SELECT u.* FROM usernames un JOIN users u ON u.id=un.user_id WHERE un.normalized_username=? LIMIT 1", (username,)).fetchone()
     if not row or not _verify_password(password, row["password_hash"], row["password_salt"]):
         raise AppError("Invalid credentials. Check your phone/@username and password.", 401)
-    db.execute("INSERT OR IGNORE INTO usernames VALUES (?, ?, ?, ?, ?, 0)", (row["normalized_username"], row["username"], row["id"], row["created_at"], row["created_at"]))
+    db.execute("INSERT INTO usernames VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING", (row["normalized_username"], row["username"], row["id"], row["created_at"], row["created_at"]))
     db.commit()
     return {"user": _user(row), "token": _issue_session(row["id"]), **get_user_settings(row["id"])}
 
@@ -653,7 +657,7 @@ def get_conversation_for_user(conversation_id, user_id, online_set=None):
             safety = peer["safety_number"]
     msg_rows = db.execute("""SELECT m.*, u.display_name AS sender_display_name, u.phone_digits AS sender_phone_digits
         FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.conversation_id=?
-        ORDER BY m.seq ASC, m.rowid ASC""", (conversation_id,)).fetchall()
+        ORDER BY m.seq ASC, m.created_at ASC, m.id ASC""", (conversation_id,)).fetchall()
     receipt_rows = db.execute("""SELECT mr.* FROM message_receipts mr JOIN messages m ON m.id=mr.message_id
         WHERE m.conversation_id=?""", (conversation_id,)).fetchall()
     receipts = {}
@@ -726,7 +730,7 @@ def get_conversation_for_user(conversation_id, user_id, online_set=None):
 
 def list_conversations_for_user(user_id, online_set=None):
     rows = get_db().execute("""SELECT c.id FROM conversations c JOIN conversation_participants cp ON cp.conversation_id=c.id
-        WHERE cp.user_id=? ORDER BY c.updated_at DESC, c.rowid DESC""", (user_id,)).fetchall()
+        WHERE cp.user_id=? ORDER BY c.updated_at DESC, c.created_at DESC, c.id DESC""", (user_id,)).fetchall()
     return [c for r in rows if (c := get_conversation_for_user(r["id"], user_id, online_set))]
 
 
@@ -759,6 +763,13 @@ def open_or_create_direct_conversation(current_user_id, data, online_set=None):
         db.executemany("INSERT INTO conversation_participants (conversation_id, user_id, joined_at) VALUES (?, ?, ?)",
                        [(conv_id, current_user_id, now), (conv_id, recipient_id, now)])
         db.commit()
+    except database.INTEGRITY_ERRORS:
+        # The other person opened this chat at the same moment; use theirs.
+        db.rollback()
+        existing = db.execute("SELECT id FROM conversations WHERE direct_key=? LIMIT 1", (key,)).fetchone()
+        if not existing:
+            raise
+        conv_id = existing["id"]
     except Exception:
         db.rollback()
         raise
@@ -801,15 +812,16 @@ def send_message_from_user(sender_id, conversation_id, payload, online_set=None)
         raise AppError("Message text or attachment is required.")
     recipients = [r["user_id"] for r in db.execute("SELECT user_id FROM conversation_participants WHERE conversation_id=?", (conversation_id,)).fetchall() if r["user_id"] != sender_id]
     message_id, now = uid("msg"), now_iso()
-    seq = db.execute("SELECT COALESCE(MAX(seq), 0)+1 AS n FROM messages WHERE conversation_id=?", (conversation_id,)).fetchone()["n"]
-    db.execute("BEGIN")
+    db.begin_write()
     try:
+        # Updating the row first locks it, so simultaneous senders are numbered in turn.
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conversation_id))
+        seq = db.execute("SELECT COALESCE(MAX(seq), 0)+1 AS n FROM messages WHERE conversation_id=?", (conversation_id,)).fetchone()["n"]
         db.execute("""INSERT INTO messages (id, conversation_id, sender_id, kind, text, created_at, attachment_json, reply_to_json, seq)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (message_id, conversation_id, sender_id, payload.get("kind") or "text", text, now,
             json.dumps(attachment, separators=(",", ":")) if attachment else None,
             json.dumps(payload["replyTo"], separators=(",", ":")) if payload.get("replyTo") else None, seq))
         db.executemany("INSERT INTO message_receipts (message_id, recipient_id) VALUES (?, ?)", [(message_id, rid) for rid in recipients])
-        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conversation_id))
         db.execute("UPDATE conversation_participants SET marked_unread=0 WHERE conversation_id=? AND user_id=?", (conversation_id, sender_id))
         db.commit()
     except Exception:
@@ -878,7 +890,7 @@ def mark_conversation_unread_by_user(user_id, conversation_id, online_set=None):
     try:
         db.execute("UPDATE conversation_participants SET marked_unread=1 WHERE conversation_id=? AND user_id=?", (conversation_id, user_id))
         latest = db.execute("""SELECT id FROM messages WHERE conversation_id=? AND sender_id!=?
-            ORDER BY seq DESC, rowid DESC LIMIT 1""", (conversation_id, user_id)).fetchone()
+            ORDER BY seq DESC, created_at DESC, id DESC LIMIT 1""", (conversation_id, user_id)).fetchone()
         if latest:
             db.execute("UPDATE message_receipts SET opened_locally_at=NULL WHERE message_id=? AND recipient_id=?", (latest["id"], user_id))
         db.commit()

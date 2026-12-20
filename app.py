@@ -1,8 +1,10 @@
 import asyncio
 import json
+import logging
 import mimetypes
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -13,7 +15,9 @@ from fastapi.templating import Jinja2Templates
 import uvicorn
 
 from server import db as store
-from server import ui_data
+from server import realtime, ui_data
+
+logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 INLINE_SAFE_PREFIXES = ("image/", "audio/", "video/")
@@ -25,9 +29,14 @@ PORT = int(os.environ.get("PORT", "3000"))
 COOKIE_NAME = "usman_session"
 app = FastAPI()
 templates = Jinja2Templates(directory=str(ROOT / "templates"))
-user_sockets = {}
+hub = realtime.create_hub()
 ring_tasks = {}
-disconnect_tasks = {}
+
+# Long enough for a tab to reconnect after Vercel ends its connection.
+DISCONNECT_GRACE_SECONDS = 8
+RING_SECONDS = 30
+STALE_RING_SECONDS = 45
+MAX_CALL_SECONDS = 4 * 60 * 60
 
 
 def _clean(value):
@@ -104,23 +113,17 @@ async def app_error_handler(_request, exc):
 
 
 @app.exception_handler(Exception)
-async def unhandled_error_handler(_request, exc):
-    return _json({"error": str(exc) or "Internal server error"}, 500)
+async def unhandled_error_handler(request, exc):
+    logger.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    return _json({"error": "Something went wrong on the server. Please try again."}, 500)
 
 
-def online_user_set():
-    return {user_id for user_id, sockets in user_sockets.items() if any(not ws.client_state.name == "DISCONNECTED" for ws in sockets)}
+async def online_user_set():
+    return await hub.online_users()
 
 
 async def send_to_user(user_id, payload):
-    sent = 0
-    for socket in list(user_sockets.get(user_id, ())):
-        try:
-            await socket.send_json(_clean(payload))
-            sent += 1
-        except (RuntimeError, WebSocketDisconnect):
-            pass
-    return sent
+    await hub.send(user_id, _clean(payload))
 
 
 async def broadcast_call_logs(user_ids):
@@ -129,12 +132,9 @@ async def broadcast_call_logs(user_ids):
 
 
 async def broadcast_presence(user_id, is_online):
-    online = online_user_set()
-    peers = set()
-    for conv in store.list_conversations_for_user(user_id, online):
-        peers.update(pid for pid in conv["participantIds"] if pid != user_id)
+    online = await online_user_set()
     summary = store.get_registered_user_by_id(user_id, online)
-    for peer_id in peers:
+    for peer_id in store.list_conversation_peer_ids_for_user(user_id):
         await send_to_user(peer_id, {
             "type": "user:presence", "userId": user_id, "isOnline": is_online,
             "lastSeen": summary.get("lastSeen") if summary else None,
@@ -143,7 +143,7 @@ async def broadcast_presence(user_id, is_online):
 
 async def notify_delivery_updates(items):
     notified = set()
-    online = online_user_set()
+    online = await online_user_set()
     for item in items:
         key = (item["senderId"], item["conversationId"])
         if key in notified:
@@ -160,35 +160,72 @@ def _cancel_task(tasks, key):
         task.cancel()
 
 
-async def _finish_disconnected_call(user_id):
-    try:
-        await asyncio.sleep(2.5)
-        if user_id in user_sockets:
-            return
-        call = store.get_active_call_for_user(user_id)
-        if not call:
-            return
-        _cancel_task(ring_tasks, call["id"])
-        from datetime import datetime, timezone
-        now = store.now_iso()
-        next_status = "missed" if call["status"] == "ringing" else "ended"
-        duration = None
-        if call["status"] == "connected" and call.get("answeredAt"):
-            answered = datetime.fromisoformat(call["answeredAt"].replace("Z", "+00:00"))
-            duration = max(1, round((datetime.now(timezone.utc) - answered).total_seconds()))
-        store.update_call_status(call["id"], next_status, {"endedAt": now, "durationSeconds": duration})
-        peer = call["calleeId"] if call["callerId"] == user_id else call["callerId"]
-        await send_to_user(peer, {"type": "call:ended", "callId": call["id"], "reason": "disconnected", "durationSeconds": duration})
-        await broadcast_call_logs([call["callerId"], call["calleeId"]])
-    except asyncio.CancelledError:
+def _seconds_since(timestamp):
+    started = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    return (datetime.now(timezone.utc) - started).total_seconds()
+
+
+async def _close_call(call, reason):
+    """End a call whose participant is gone, and tell both sides."""
+    _cancel_task(ring_tasks, call["id"])
+    next_status = "missed" if call["status"] == "ringing" else "ended"
+    duration = None
+    if call["status"] == "connected" and call.get("answeredAt"):
+        duration = max(1, round(_seconds_since(call["answeredAt"])))
+    store.update_call_status(call["id"], next_status, {"endedAt": store.now_iso(), "durationSeconds": duration})
+    participants = [call["callerId"], call["calleeId"]]
+    for participant in participants:
+        await send_to_user(participant, {"type": "call:ended", "callId": call["id"], "reason": reason, "durationSeconds": duration})
+    await broadcast_call_logs(participants)
+
+
+async def _is_stale(call):
+    age = _seconds_since(call["startedAt"])
+    if call["status"] == "ringing":
+        return age > STALE_RING_SECONDS
+    if age > MAX_CALL_SECONDS:
+        return True
+    participants = {call["callerId"], call["calleeId"]}
+    if participants <= await online_user_set():
+        return False
+    # Someone may only be reconnecting, so look again before giving up on them.
+    await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
+    return not participants <= await online_user_set()
+
+
+async def _active_call(user_id):
+    """The user's current call, after closing calls left open by a lost instance."""
+    while call := store.get_active_call_for_user(user_id):
+        if not await _is_stale(call):
+            return store.get_active_call_for_user(user_id)
+        await _close_call(call, "disconnected")
+    return None
+
+
+async def _handle_disconnect(user_id):
+    await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
+    if user_id in await online_user_set():
         return
-    finally:
-        disconnect_tasks.pop(user_id, None)
+    store.touch_user_last_seen(user_id)
+    await broadcast_presence(user_id, False)
+    call = store.get_active_call_for_user(user_id)
+    if call:
+        await _close_call(call, "disconnected")
+
+
+async def _heartbeat(socket, user_id):
+    while True:
+        await asyncio.sleep(realtime.HEARTBEAT_SECONDS)
+        await hub.refresh(user_id, socket)
+        try:
+            await socket.send_json({"type": "ping"})
+        except (RuntimeError, WebSocketDisconnect):
+            return
 
 
 async def _ring_timeout(call_id, caller_id, callee_id):
     try:
-        await asyncio.sleep(30)
+        await asyncio.sleep(RING_SECONDS)
         call = store.get_call_by_id(call_id)
         if not call or call["status"] != "ringing":
             return
@@ -216,15 +253,15 @@ async def _handle_ws_message(socket, user_id, message):
         if not target or target == user_id:
             await socket.send_json({"type": "call:error", "error": "Valid recipient required for call."})
             return
-        online = online_user_set()
+        online = await online_user_set()
         callee = store.get_registered_user_by_id(target, online)
         if not callee:
             await socket.send_json({"type": "call:error", "error": "Recipient account not found."})
             return
-        if store.get_active_call_for_user(user_id):
+        if await _active_call(user_id):
             await socket.send_json({"type": "call:error", "error": "You already have an active call."})
             return
-        if store.get_active_call_for_user(target):
+        if await _active_call(target):
             busy = store.create_call_record({"callerId": user_id, "calleeId": target, "conversationId": conversation_id, "callType": call_type})
             store.update_call_status(busy["id"], "busy", {"endedAt": store.now_iso()})
             await socket.send_json({"type": "call:rejected", "callId": busy["id"], "reason": "busy", "message": f"{callee['displayName']} is on another call."})
@@ -232,9 +269,9 @@ async def _handle_ws_message(socket, user_id, message):
             return
         call = store.create_call_record({"callerId": user_id, "calleeId": target, "conversationId": conversation_id, "callType": call_type})
         caller = store.get_registered_user_by_id(user_id, online)
-        delivered = await send_to_user(target, {"type": "call:incoming", "callId": call["id"], "caller": caller, "conversationId": conversation_id, "callType": call_type})
+        await send_to_user(target, {"type": "call:incoming", "callId": call["id"], "caller": caller, "conversationId": conversation_id, "callType": call_type})
         await send_to_user(user_id, {"type": "call:ringing", "callId": call["id"], "callee": callee,
-                                     "conversationId": conversation_id, "callType": call_type, "recipientOnline": delivered > 0})
+                                     "conversationId": conversation_id, "callType": call_type, "recipientOnline": target in online})
         ring_tasks[call["id"]] = asyncio.create_task(_ring_timeout(call["id"], user_id, target))
         return
     if kind in ("call:accept", "call:reject", "call:cancel", "call:end"):
@@ -273,7 +310,6 @@ async def _handle_ws_message(socket, user_id, message):
             if user_id not in (caller_id, callee_id) or status not in ("ringing", "connected"):
                 return
             _cancel_task(ring_tasks, call_id)
-            from datetime import datetime, timezone
             now = datetime.now(timezone.utc)
             next_status, duration = ("cancelled", None) if status == "ringing" else ("ended", None)
             if status == "connected" and call.get("answeredAt"):
@@ -299,6 +335,7 @@ async def _handle_ws_message(socket, user_id, message):
 async def websocket_endpoint(socket: WebSocket):
     await socket.accept()
     user_id = None
+    heartbeat = None
     try:
         try:
             first = await asyncio.wait_for(socket.receive_text(), timeout=10)
@@ -316,16 +353,14 @@ async def websocket_endpoint(socket: WebSocket):
             await socket.close(code=4003, reason="Unauthorized")
             return
         user_id = user["id"]
-        was_offline = not user_sockets.get(user_id)
-        task = disconnect_tasks.pop(user_id, None)
-        if task:
-            task.cancel()
-        user_sockets.setdefault(user_id, set()).add(socket)
+        was_offline = user_id not in await online_user_set()
+        await hub.connect(user_id, socket)
+        heartbeat = asyncio.create_task(_heartbeat(socket, user_id))
         await socket.send_json({"type": "auth:ok", "userId": user_id})
         await notify_delivery_updates(store.mark_pending_messages_delivered_for_user(user_id))
         active = store.get_active_call_for_user(user_id)
-        if active and active["status"] == "ringing" and active["calleeId"] == user_id:
-            caller = store.get_registered_user_by_id(active["callerId"], online_user_set())
+        if active and active["status"] == "ringing" and active["calleeId"] == user_id and not await _is_stale(active):
+            caller = store.get_registered_user_by_id(active["callerId"], await online_user_set())
             if caller:
                 await socket.send_json({"type": "call:incoming", "callId": active["id"], "caller": caller,
                                         "conversationId": active.get("conversationId"), "callType": active["callType"]})
@@ -342,15 +377,11 @@ async def websocket_endpoint(socket: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
+        if heartbeat:
+            heartbeat.cancel()
         if user_id:
-            sockets = user_sockets.get(user_id)
-            if sockets:
-                sockets.discard(socket)
-                if not sockets:
-                    user_sockets.pop(user_id, None)
-                    store.touch_user_last_seen(user_id)
-                    await broadcast_presence(user_id, False)
-                    disconnect_tasks[user_id] = asyncio.create_task(_finish_disconnected_call(user_id))
+            await hub.disconnect(user_id, socket)
+            await _handle_disconnect(user_id)
 
 
 @app.get("/api/usernames/check")
@@ -378,7 +409,7 @@ async def auth_register(request: Request):
     response = _json(result, 201)
     _set_cookie(response, result["token"])
     for owner_id in store.list_contact_owner_ids_for_phone(store.phone_digits_only(result["user"]["phone"])):
-        await send_to_user(owner_id, {"type": "contacts:updated", "contacts": store.list_contacts(owner_id, "", online_user_set())})
+        await send_to_user(owner_id, {"type": "contacts:updated", "contacts": store.list_contacts(owner_id, "", await online_user_set())})
     return response
 
 
@@ -410,7 +441,7 @@ async def invite_details(code: str):
 @app.get("/api/bootstrap")
 async def bootstrap(request: Request):
     user, _ = _require_auth(request)
-    online = online_user_set()
+    online = await online_user_set()
     online.add(user["id"])
     await notify_delivery_updates(store.mark_pending_messages_delivered_for_user(user["id"]))
     data = {"user": user, "contacts": store.list_contacts(user["id"], "", online),
@@ -422,34 +453,34 @@ async def bootstrap(request: Request):
 @app.get("/api/users/search")
 async def users_search(request: Request):
     user, _ = _require_auth(request)
-    return _json({"users": store.search_registered_users(user["id"], request.query_params.get("q", ""), online_user_set())})
+    return _json({"users": store.search_registered_users(user["id"], request.query_params.get("q", ""), await online_user_set())})
 
 
 @app.get("/api/contacts")
 async def contacts_list(request: Request):
     user, _ = _require_auth(request)
-    return _json({"contacts": store.list_contacts(user["id"], request.query_params.get("q", ""), online_user_set())})
+    return _json({"contacts": store.list_contacts(user["id"], request.query_params.get("q", ""), await online_user_set())})
 
 
 @app.post("/api/contacts")
 async def contacts_create(request: Request):
     user, _ = _require_auth(request, True)
-    contact = store.create_contact(user["id"], await _body(request), online_user_set())
-    return _json({"contact": contact, "conversations": store.list_conversations_for_user(user["id"], online_user_set())}, 201)
+    contact = store.create_contact(user["id"], await _body(request), await online_user_set())
+    return _json({"contact": contact, "conversations": store.list_conversations_for_user(user["id"], await online_user_set())}, 201)
 
 
 @app.patch("/api/contacts/{contact_id}")
 async def contacts_update(contact_id: str, request: Request):
     user, _ = _require_auth(request, True)
-    contact = store.update_contact(user["id"], contact_id, await _body(request), online_user_set())
-    return _json({"contact": contact, "conversations": store.list_conversations_for_user(user["id"], online_user_set())})
+    contact = store.update_contact(user["id"], contact_id, await _body(request), await online_user_set())
+    return _json({"contact": contact, "conversations": store.list_conversations_for_user(user["id"], await online_user_set())})
 
 
 @app.delete("/api/contacts/{contact_id}")
 async def contacts_delete(contact_id: str, request: Request):
     user, _ = _require_auth(request, True)
     result = store.delete_contact(user["id"], contact_id)
-    return _json({**result, "conversations": store.list_conversations_for_user(user["id"], online_user_set())})
+    return _json({**result, "conversations": store.list_conversations_for_user(user["id"], await online_user_set())})
 
 
 @app.post("/api/contacts/{contact_id}/invite")
@@ -461,13 +492,13 @@ async def contacts_invite(contact_id: str, request: Request):
 @app.get("/api/conversations")
 async def conversations_list(request: Request):
     user, _ = _require_auth(request)
-    return _json({"conversations": store.list_conversations_for_user(user["id"], online_user_set())})
+    return _json({"conversations": store.list_conversations_for_user(user["id"], await online_user_set())})
 
 
 @app.post("/api/conversations")
 async def conversations_create(request: Request):
     user, _ = _require_auth(request, True)
-    data, online = await _body(request), online_user_set()
+    data, online = await _body(request), await online_user_set()
     if data.get("isGroup"):
         conv = store.create_group_conversation(user["id"], data, online)
     else:
@@ -483,14 +514,14 @@ async def conversations_create(request: Request):
 @app.patch("/api/conversations/{conversation_id}")
 async def conversations_update(conversation_id: str, request: Request):
     user, _ = _require_auth(request, True)
-    conv = store.update_conversation_flags_for_user(user["id"], conversation_id, await _body(request), online_user_set())
+    conv = store.update_conversation_flags_for_user(user["id"], conversation_id, await _body(request), await online_user_set())
     return _json({"conversation": conv})
 
 
 @app.post("/api/conversations/{conversation_id}/read")
 async def conversations_read(conversation_id: str, request: Request):
     user, _ = _require_auth(request, True)
-    online = online_user_set()
+    online = await online_user_set()
     result = store.mark_conversation_read_by_user(user["id"], conversation_id, online)
     for sender in {item["senderId"] for item in result["newlyReadBySenders"]}:
         conv = store.get_conversation_for_user(conversation_id, sender, online)
@@ -502,13 +533,13 @@ async def conversations_read(conversation_id: str, request: Request):
 @app.post("/api/conversations/{conversation_id}/unread")
 async def conversations_unread(conversation_id: str, request: Request):
     user, _ = _require_auth(request, True)
-    return _json({"conversation": store.mark_conversation_unread_by_user(user["id"], conversation_id, online_user_set())})
+    return _json({"conversation": store.mark_conversation_unread_by_user(user["id"], conversation_id, await online_user_set())})
 
 
 @app.post("/api/conversations/mark-all-read")
 async def conversations_all_read(request: Request):
     user, _ = _require_auth(request, True)
-    online = online_user_set()
+    online = await online_user_set()
     result = store.mark_all_conversations_read_by_user(user["id"], online)
     for item in result["newlyReadBySenders"]:
         conv = store.get_conversation_for_user(item["conversationId"], item["senderId"], online)
@@ -520,7 +551,7 @@ async def conversations_all_read(request: Request):
 @app.post("/api/conversations/{conversation_id}/messages")
 async def messages_send(conversation_id: str, request: Request):
     user, _ = _require_auth(request, True)
-    online = online_user_set()
+    online = await online_user_set()
     result = store.send_message_from_user(user["id"], conversation_id, await _body(request), online)
     for recipient_id in result["recipientIds"]:
         conv = store.get_conversation_for_user(conversation_id, recipient_id, online)
@@ -538,7 +569,7 @@ async def messages_react(message_id: str, request: Request):
     emoji = data.get("emoji") if isinstance(data.get("emoji"), str) else ""
     if not emoji:
         raise store.AppError("Emoji is required.")
-    online = online_user_set()
+    online = await online_user_set()
     result = store.toggle_message_reaction_for_user(user["id"], message_id, emoji, online)
     if not result:
         raise store.AppError("Message not found.", 404)
@@ -553,7 +584,7 @@ async def messages_react(message_id: str, request: Request):
 @app.post("/api/messages/{message_id}/star")
 async def messages_star(message_id: str, request: Request):
     user, _ = _require_auth(request, True)
-    conv = store.toggle_message_star_for_user(user["id"], message_id, online_user_set())
+    conv = store.toggle_message_star_for_user(user["id"], message_id, await online_user_set())
     if not conv:
         raise store.AppError("Message not found.", 404)
     return _json({"conversation": conv})
@@ -583,7 +614,7 @@ async def account_username_update(request: Request):
     user, _ = _require_auth(request, True)
     result = store.change_user_username(user["id"], await _body(request))
     if not result["unchanged"]:
-        online = online_user_set()
+        online = await online_user_set()
         await send_to_user(user["id"], {"type": "account:updated", "user": result["user"],
                                         "settings": result["settings"], "isDarkMode": result["isDarkMode"]})
         for owner_id in store.list_contact_owner_ids_for_phone(store.phone_digits_only(result["user"]["phone"])):
@@ -708,7 +739,7 @@ async def frontend(request: Request, path: str = ""):
             },
         )
 
-    online = online_user_set()
+    online = await online_user_set()
     online.add(user["id"])
     contacts = store.list_contacts(user["id"], "", online)
     conversations = store.list_conversations_for_user(user["id"], online)
@@ -744,7 +775,8 @@ async def frontend(request: Request, path: str = ""):
             "quick_reactions": ui_data.QUICK_REACTIONS,
             "total_unread": total_unread,
             "is_dark_mode": settings_data.get("isDarkMode", True),
-            "initial_state_json": json.dumps(initial_state),
+            # Escaped so user text such as "</script>" cannot break out of the script tag.
+            "initial_state_json": json.dumps(initial_state).replace("<", "\\u003c"),
         },
     )
 

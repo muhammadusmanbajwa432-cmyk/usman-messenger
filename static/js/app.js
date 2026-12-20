@@ -77,6 +77,14 @@
     }
   }
 
+  // Server labels use the server's time zone, so format in the viewer's own.
+  function localTime(iso, fallback) {
+    const date = new Date(iso || "");
+    return Number.isNaN(date.getTime())
+      ? fallback || ""
+      : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
   function getSelectedChat() {
     return state.conversations.find((c) => c.id === state.selectedChatId) || null;
   }
@@ -159,7 +167,7 @@
             <div class="chat-item-body">
               <div class="chat-item-top">
                 <span class="chat-item-name">${esc(c.name)}</span>
-                <span class="chat-item-time">${pinIcon} ${esc(c.lastMessageTime || "")}</span>
+                <span class="chat-item-time">${pinIcon} ${esc(localTime(c.messages?.at(-1)?.createdAt, c.lastMessageTime))}</span>
               </div>
               <div class="chat-item-bottom">
                 <span class="chat-item-preview">${esc(c.lastMessageText || "No messages yet")}</span>
@@ -289,7 +297,7 @@
               ${sender}
               ${reply}
               ${renderMessageBody(m)}
-              <div class="msg-meta">${star}<span>${esc(m.timestamp)}</span>${tick}</div>
+              <div class="msg-meta">${star}<span>${esc(localTime(m.createdAt, m.timestamp))}</span>${tick}</div>
             </div>
             ${reactions}
             <div class="msg-actions">
@@ -992,6 +1000,39 @@
     localStream?.getVideoTracks().forEach((t) => (t.enabled = state.callVideoOn));
   });
 
+  async function markRead(chatId) {
+    const res = await api(`/api/conversations/${encodeURIComponent(chatId)}/read`, { method: "POST" });
+    if (!res.conversation) return;
+    upsertConversation(res.conversation);
+    renderChatList();
+  }
+
+  // Reload anything that arrived while the live connection was down.
+  async function resync() {
+    try {
+      const data = await api("/api/bootstrap");
+      const before = JSON.stringify(getSelectedChat());
+      // A live message may have arrived while this response was on its way.
+      const local = new Map(state.conversations.map((c) => [c.id, c]));
+      state.conversations = (data.conversations || []).map((c) => {
+        const current = local.get(c.id);
+        return current && current.messages.length > c.messages.length ? current : c;
+      });
+      state.contacts = data.contacts || [];
+      state.calls = data.calls || [];
+      renderChatList();
+      if (state.activeNav === "calls") renderCalls();
+      const chat = getSelectedChat();
+      if (JSON.stringify(chat) === before) return;
+      renderThread();
+      if (chat?.unreadCount > 0) {
+        await markRead(chat.id);
+      }
+    } catch {
+      showToast("Could not refresh messages. Retrying when reconnected.");
+    }
+  }
+
   // WebSocket Connection
   function connectWs() {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -1007,12 +1048,16 @@
         return;
       }
 
-      if (msg.type === "message:new" && msg.conversation) {
+      if (msg.type === "auth:ok" || msg.type === "resync") {
+        await resync();
+      } else if (msg.type === "auth:error") {
+        window.location.reload();
+      } else if (msg.type === "message:new" && msg.conversation) {
         upsertConversation(msg.conversation);
         renderChatList();
         if (state.selectedChatId === msg.conversationId) {
           renderThread();
-          api(`/api/conversations/${encodeURIComponent(msg.conversationId)}/read`, { method: "POST" }).catch(() => {});
+          markRead(msg.conversationId).catch(() => {});
         } else {
           ws.send(JSON.stringify({ type: "message:ack", messageId: msg.messageId }));
         }
