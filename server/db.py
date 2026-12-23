@@ -13,11 +13,12 @@ from server import database
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = (
-    Path(tempfile.gettempdir()) / "usman-messenger"
-    if os.environ.get("VERCEL")
-    else ROOT / ".data"
-)
+if os.environ.get("USMAN_DATA_DIR"):
+    DATA_DIR = Path(os.environ["USMAN_DATA_DIR"]).expanduser()
+elif os.environ.get("VERCEL"):
+    DATA_DIR = Path(tempfile.gettempdir()) / "usman-messenger"
+else:
+    DATA_DIR = ROOT / ".data"
 DB_PATH = DATA_DIR / "rabt.db"
 UPLOADS_DIR = DATA_DIR / "uploads"
 
@@ -98,8 +99,10 @@ def _format_call_timestamp(value):
     try:
         date = datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
     except (ValueError, AttributeError):
-        return value
+        return "recently"
     now = datetime.now().astimezone()
+    if date > now:
+        return "recently"
     time_label = date.strftime("%I:%M %p").lstrip("0")
     if date.date() == now.date():
         return f"Today, {time_label}"
@@ -219,7 +222,7 @@ CREATE TABLE IF NOT EXISTS usernames (
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   original_name TEXT NOT NULL, stored_name TEXT NOT NULL, content_type TEXT NOT NULL,
-  size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL
+  size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL, image_data BYTEA
 );
 CREATE INDEX IF NOT EXISTS idx_usernames_user_id ON usernames(user_id);
 CREATE INDEX IF NOT EXISTS idx_participants_user_id ON conversation_participants(user_id);
@@ -258,8 +261,33 @@ def _registered_user(row, online_set=None):
         "phone": row["phone"], "about": row["about"], "avatarUrl": row["avatar_url"],
         "initials": row["initials"], "isOnline": online,
         "lastSeen": None if online or not row["last_seen"] else f"Last seen {_format_call_timestamp(row['last_seen'])}",
+        "lastSeenAt": None if online else row["last_seen"],
         "safetyNumber": row["safety_number"],
     }
+
+
+def _can_view_presence(owner_user_id, viewer_user_id):
+    if owner_user_id == viewer_user_id:
+        return True
+    db = get_db()
+    row = db.execute(
+        "SELECT last_seen_visibility FROM user_settings WHERE user_id=?",
+        (owner_user_id,),
+    ).fetchone()
+    visibility = row["last_seen_visibility"] if row else "Everyone"
+    if visibility == "Everyone":
+        return True
+    if visibility != "Contacts":
+        return False
+    return bool(db.execute("""SELECT 1 FROM contacts c
+        JOIN users viewer ON viewer.id=?
+        JOIN users owner ON owner.id=c.owner_user_id
+        WHERE c.owner_user_id=? AND c.phone_digits=viewer.phone_digits LIMIT 1""",
+        (viewer_user_id, owner_user_id)).fetchone())
+
+
+def can_view_presence(owner_user_id, viewer_user_id):
+    return _can_view_presence(owner_user_id, viewer_user_id)
 
 
 def get_user_settings(user_id):
@@ -279,6 +307,7 @@ def get_user_settings(user_id):
             "lastSeenVisibility": settings["last_seen_visibility"], "disappearingTimer": settings["disappearing_timer"],
             "messageTones": bool(settings["message_tones"]), "groupNotifications": bool(settings["group_notifications"]),
             "showPreviews": bool(settings["show_previews"]), "cacheSizeMb": settings["cache_size_mb"],
+            "isDarkMode": bool(settings["is_dark_mode"]),
         },
         "isDarkMode": bool(settings["is_dark_mode"]),
     }
@@ -301,6 +330,8 @@ def update_user_settings(user_id, patch):
         s = current["settings"]
         boolean_value = lambda key, fallback: patch[key] if isinstance(patch.get(key), bool) else fallback
         last_seen = patch.get("lastSeenVisibility")
+        if last_seen is not None and last_seen not in ("Everyone", "Contacts", "Nobody"):
+            raise AppError("Last seen visibility must be Everyone, Contacts, or Nobody.")
         disappearing = patch.get("disappearingTimer")
         cache_size = patch.get("cacheSizeMb")
         vals = (
@@ -477,6 +508,64 @@ def touch_user_last_seen(user_id):
     get_db().commit()
 
 
+def save_profile_avatar(user_id, file_id, stored_name, content_type, size_bytes, image_data):
+    db = get_db()
+    now = now_iso()
+    db.begin_write()
+    try:
+        db.execute("""INSERT INTO uploads
+            (id, owner_user_id, original_name, stored_name, content_type, size_bytes, created_at, image_data)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (file_id, user_id, stored_name, stored_name, content_type, size_bytes, now, image_data))
+        db.execute("UPDATE users SET avatar_url=? WHERE id=?", (f"/api/profile/avatar/{file_id}", user_id))
+        row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if not row:
+            raise AppError("User not found.", 404)
+        db.commit()
+        return _user(row)
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_profile_avatar(file_id):
+    row = get_db().execute("""SELECT up.image_data, up.content_type
+        FROM uploads up JOIN users u ON u.id=up.owner_user_id
+        WHERE up.id=? AND up.image_data IS NOT NULL
+        AND u.avatar_url=? LIMIT 1""",
+        (file_id, f"/api/profile/avatar/{file_id}")).fetchone()
+    if not row:
+        return None
+    return {"data": row["image_data"], "contentType": row["content_type"]}
+
+
+def remove_profile_avatar(user_id):
+    db = get_db()
+    row = db.execute("SELECT avatar_url FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row:
+        raise AppError("User not found.", 404)
+    avatar_url = row["avatar_url"] or ""
+    is_legacy_upload = avatar_url.startswith("/api/uploads/")
+    is_profile_upload = avatar_url.startswith("/api/profile/avatar/")
+    file_id = avatar_url.rsplit("/", 1)[-1] if is_legacy_upload or is_profile_upload else ""
+    db.begin_write()
+    try:
+        db.execute("UPDATE users SET avatar_url=NULL WHERE id=?", (user_id,))
+        upload = db.execute(
+            "SELECT stored_name, image_data FROM uploads WHERE id=? AND owner_user_id=?",
+            (file_id, user_id),
+        ).fetchone() if file_id else None
+        if upload:
+            db.execute("DELETE FROM uploads WHERE id=? AND owner_user_id=?", (file_id, user_id))
+        updated = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        db.commit()
+        old_file = upload["stored_name"] if upload and upload["image_data"] is None else None
+        return _user(updated), old_file
+    except Exception:
+        db.rollback()
+        raise
+
+
 def get_registered_user_by_id(user_id, online_set=None):
     row = get_db().execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
     return _registered_user(row, online_set) if row else None
@@ -488,18 +577,28 @@ def list_conversation_peer_ids_for_user(user_id):
         WHERE cp1.user_id=? AND cp2.user_id!=?""", (user_id, user_id)).fetchall()]
 
 
-def search_registered_users(current_user_id, query="", online_set=None):
+def search_registered_users(current_user_id, query=""):
     db = get_db()
     q = query.strip().lower()
     if not q:
-        rows = db.execute("SELECT * FROM users WHERE id!=? ORDER BY display_name ASC LIMIT 30", (current_user_id,)).fetchall()
-    else:
-        like, digits = f"%{q}%", phone_digits_only(q)
-        rows = db.execute("""SELECT * FROM users WHERE id!=? AND
-            (LOWER(display_name) LIKE ? OR LOWER(username) LIKE ? OR LOWER(phone) LIKE ? OR LOWER(id)=?
-            OR (LENGTH(?)>0 AND phone_digits LIKE ?)) ORDER BY display_name ASC LIMIT 30""",
-            (current_user_id, like, like, like, q, digits, f"%{digits}%")).fetchall()
-    return [_registered_user(row, online_set) for row in rows]
+        return []
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    like = f"%{escaped}%"
+    rows = db.execute("""SELECT id, display_name, username, avatar_url, initials
+        FROM users WHERE id!=? AND
+        (LOWER(display_name) LIKE ? ESCAPE '\\' OR LOWER(username) LIKE ? ESCAPE '\\')
+        ORDER BY display_name ASC LIMIT 20""",
+        (current_user_id, like, like)).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "displayName": row["display_name"],
+            "username": row["username"],
+            "avatarUrl": row["avatar_url"],
+            "initials": row["initials"],
+        }
+        for row in rows
+    ]
 
 
 def _hydrate_contact(row, online_set=None):
@@ -507,7 +606,12 @@ def _hydrate_contact(row, online_set=None):
     matched = db.execute("SELECT * FROM users WHERE phone_digits=? LIMIT 1", (row["phone_digits"],)).fetchone()
     invite = db.execute("SELECT invite_code, created_at FROM invites WHERE inviter_user_id=? AND contact_id=?",
                         (row["owner_user_id"], row["id"])).fetchone()
-    online = bool(matched and online_set and matched["id"] in online_set)
+    online = bool(
+        matched
+        and online_set
+        and matched["id"] in online_set
+        and _can_view_presence(matched["id"], row["owner_user_id"])
+    )
     return {
         "id": row["id"], "name": row["name"], "phone": row["phone"],
         "username": matched["username"] if matched else row["username"],
@@ -644,6 +748,7 @@ def get_conversation_for_user(conversation_id, user_id, online_set=None):
     peer_id = None
     saved = online = False
     last_seen = None
+    last_seen_at = None
     safety = conv["safety_number"]
     if not is_group:
         peer = next((p for p in participants if p["id"] != user_id), None)
@@ -652,8 +757,11 @@ def get_conversation_for_user(conversation_id, user_id, online_set=None):
             name = aliases.get(peer["phone_digits"]) or peer["display_name"]
             saved = peer["phone_digits"] in aliases
             username, about, phone, avatar = peer["username"], peer["about"], peer["phone"], peer["avatar_url"]
-            online = bool(online_set and peer_id in online_set)
-            last_seen = None if online or not peer["last_seen"] else f"Last seen {_format_call_timestamp(peer['last_seen'])}"
+            presence_visible = _can_view_presence(peer_id, user_id)
+            online = presence_visible and bool(online_set and peer_id in online_set)
+            if presence_visible and not online:
+                last_seen_at = peer["last_seen"]
+                last_seen = None if not last_seen_at else f"Last seen {_format_call_timestamp(last_seen_at)}"
             safety = peer["safety_number"]
     msg_rows = db.execute("""SELECT m.*, u.display_name AS sender_display_name, u.phone_digits AS sender_phone_digits
         FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.conversation_id=?
@@ -717,7 +825,9 @@ def get_conversation_for_user(conversation_id, user_id, online_set=None):
     return {
         "id": conv["id"], "peerUserId": peer_id, "participantIds": participant_ids,
         "name": name, "username": username, "avatarUrl": avatar, "initials": get_initials(name),
-        "about": about, "phone": phone, "isSavedContact": saved, "isOnline": online, "lastSeen": last_seen,
+        "about": about, "phone": phone if is_group or saved else None,
+        "isSavedContact": saved, "isOnline": online,
+        "lastSeen": last_seen, "lastSeenAt": last_seen_at,
         "isPinned": bool(conv["is_pinned"]), "isFavorite": bool(conv["is_favorite"]), "isGroup": is_group,
         "isVerifiedBusiness": False, "isMuted": bool(conv["is_muted"]), "isArchived": bool(conv["is_archived"]),
         "unreadCount": unread_count, "lastMessageTime": last["timestamp"] if last else _format_time_label(conv["created_at"]),

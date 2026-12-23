@@ -5,6 +5,8 @@ engines understand. All queries run synchronously on the event loop thread, so
 one connection per process is enough and transactions never interleave.
 """
 
+from __future__ import annotations
+
 import logging
 import os
 import sqlite3
@@ -12,13 +14,22 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
 
-import psycopg
-from psycopg.rows import dict_row
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError as exc:
+    psycopg = None
+    dict_row = None
+    _PSYCOPG_IMPORT_ERROR = exc
+else:
+    _PSYCOPG_IMPORT_ERROR = None
 
 logger = logging.getLogger(__name__)
 
 # Either engine's "unique / foreign key constraint failed" error.
-INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+INTEGRITY_ERRORS = (sqlite3.IntegrityError,) + (
+    (psycopg.IntegrityError,) if psycopg is not None else ()
+)
 
 # Neon closes idle connections and Vercel freezes idle instances, so a
 # connection unused for this long is checked before it is trusted again.
@@ -35,6 +46,10 @@ class PostgresDatabase:
     """Offers the small part of the sqlite3 connection API that the app uses."""
 
     def __init__(self, url: str) -> None:
+        if psycopg is None:
+            raise RuntimeError(
+                "PostgreSQL support is unavailable because psycopg could not be loaded."
+            ) from _PSYCOPG_IMPORT_ERROR
         self._url = url
         self._last_used = 0.0
         self._conn = self._connect()
@@ -96,6 +111,7 @@ class PostgresDatabase:
             # Several instances can cold-start at once; let one create tables.
             self.execute("SELECT pg_advisory_xact_lock(?)", (SCHEMA_LOCK_ID,))
             self.execute(schema)
+            self.execute("ALTER TABLE uploads ADD COLUMN IF NOT EXISTS image_data BYTEA")
             self.commit()
         except Exception:
             self.rollback()
@@ -132,6 +148,9 @@ class SqliteDatabase:
 
     def create_schema(self, schema: str) -> None:
         self._conn.executescript(schema)
+        columns = self._conn.execute("PRAGMA table_info(uploads)").fetchall()
+        if not any(column["name"] == "image_data" for column in columns):
+            self._conn.execute("ALTER TABLE uploads ADD COLUMN image_data BLOB")
 
     def close(self) -> None:
         self._conn.close()

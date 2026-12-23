@@ -43,8 +43,13 @@ Choose the same region for the Vercel functions and the Neon database; each page
 
 Known limits:
 
-- Uploaded files still use temporary storage on Vercel. The chat screen does not use uploads yet; add object storage such as Vercel Blob first.
+- Profile pictures (PNG, JPEG, GIF, or WebP; up to 5 MB) are stored in the configured database and remain available after restarts.
+- General chat uploads still use local file storage, which is temporary on Vercel. Add durable object storage before enabling those uploads in a Vercel deployment.
 - Calls use a STUN server only. Some networks also need a TURN server to connect.
+
+## Python Programming Fundamentals
+
+The application backend is written in Python. See [PF_CONCEPTS_GUIDE.md](PF_CONCEPTS_GUIDE.md) for beginner-friendly explanations and examples from the actual implementation.
 
 ## Tests
 

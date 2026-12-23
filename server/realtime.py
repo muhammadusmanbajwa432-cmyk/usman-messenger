@@ -35,6 +35,7 @@ RECONNECT_DELAY_SECONDS = 1
 class RealtimeHub:
     def __init__(self, redis_url: str = "") -> None:
         self._sockets: dict[str, dict[WebSocket, str]] = {}
+        self._socket_tokens: dict[WebSocket, str] = {}
         self._listener: Optional[asyncio.Task] = None
         self._subscribed = asyncio.Event()
         self._redis: Optional[redis.Redis] = None
@@ -52,8 +53,9 @@ class RealtimeHub:
 
     # Connections and presence
 
-    async def connect(self, user_id: str, socket: WebSocket) -> None:
+    async def connect(self, user_id: str, socket: WebSocket, token_hash: str = "") -> None:
         self._sockets.setdefault(user_id, {})[socket] = f"{user_id}|{uuid.uuid4().hex}"
+        self._socket_tokens[socket] = token_hash
         if not self._redis:
             return
         if self._listener is None or self._listener.done():
@@ -77,6 +79,7 @@ class RealtimeHub:
     async def disconnect(self, user_id: str, socket: WebSocket) -> None:
         sockets = self._sockets.get(user_id, {})
         member = sockets.pop(socket, None)
+        self._socket_tokens.pop(socket, None)
         if not sockets:
             self._sockets.pop(user_id, None)
         if not self._redis:
@@ -91,10 +94,22 @@ class RealtimeHub:
             except RedisError:
                 logger.exception("Could not clear presence")
 
-    async def online_users(self) -> set[str]:
+    async def close_user_sockets(self, user_id: str) -> None:
+        await self.close_session_sockets(user_id)
+
+    async def close_session_sockets(self, user_id: str, token_hash: str = "") -> None:
+        for socket in list(self._sockets.get(user_id, {})):
+            if token_hash and self._socket_tokens.get(socket) != token_hash:
+                continue
+            try:
+                await socket.close(code=1000, reason="Signed out")
+            except (RuntimeError, WebSocketDisconnect):
+                logger.debug("Socket already closed during sign out")
+
+    async def presence_snapshot(self) -> tuple[set[str], bool]:
         local = set(self._sockets)
         if not self._redis:
-            return local
+            return local, True
         now = time.time()
         try:
             async with self._redis.pipeline(transaction=False) as pipe:
@@ -103,8 +118,12 @@ class RealtimeHub:
                 _, members = await pipe.execute()
         except RedisError:
             logger.exception("Could not read presence")
-            return local
-        return local | {member.partition("|")[0] for member in members}
+            return local, False
+        return local | {member.partition("|")[0] for member in members}, True
+
+    async def online_users(self) -> set[str]:
+        users, _ = await self.presence_snapshot()
+        return users
 
     # Events
 
@@ -120,6 +139,9 @@ class RealtimeHub:
         await self._send_local(user_id, payload)
 
     async def _send_local(self, user_id: str, payload: dict[str, Any]) -> None:
+        if payload.get("type") == "session:revoked":
+            await self.close_session_sockets(user_id, payload.get("tokenHash", ""))
+            return
         for socket in list(self._sockets.get(user_id, ())):
             if socket.client_state == WebSocketState.DISCONNECTED:
                 continue

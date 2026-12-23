@@ -6,9 +6,9 @@
   <div class="auth-card">
     <div class="brand-header">
       <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-label="Usman Messenger logo">
-        <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="#101114" stroke="#C6A66B" stroke-width="1.5"/>
-        <path d="M21 11H34.5C37.26 11 39.5 13.24 39.5 16V24C39.5 26.76 37.26 29 34.5 29H33.2L36.5 33.2L29.2 29H21C18.24 29 16 26.76 16 24V16C16 13.24 18.24 11 21 11Z" fill="#C6A66B"/>
-        <path d="M13.5 19H27C29.76 19 32 21.24 32 24V31C32 33.76 29.76 36 27 36H19L12.5 40.2L14.5 36H13.5C10.74 36 8.5 33.76 8.5 31V24C8.5 21.24 10.74 19 13.5 19Z" fill="#FFFFFF" stroke="#101114" stroke-width="2.4" stroke-linejoin="round"/>
+        <rect x="1.5" y="1.5" width="45" height="45" rx="12" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.5"/>
+        <path d="M21 11H34.5C37.26 11 39.5 13.24 39.5 16V24C39.5 26.76 37.26 29 34.5 29H33.2L36.5 33.2L29.2 29H21C18.24 29 16 26.76 16 24V16C16 13.24 18.24 11 21 11Z" fill="#93C5FD"/>
+        <path d="M13.5 19H27C29.76 19 32 21.24 32 24V31C32 33.76 29.76 36 27 36H19L12.5 40.2L14.5 36H13.5C10.74 36 8.5 33.76 8.5 31V24C8.5 21.24 10.74 19 13.5 19Z" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round"/>
       </svg>
       <div>
         <div class="brand-title">Usman Messenger</div>
@@ -22,52 +22,53 @@
     </div>
     {% endif %}
 
-    <div class="segmented" role="tablist">
-      <button type="button" id="tabLogin" class="segmented-btn {{ '' if invite_info else 'active' }}">Sign In</button>
-      <button type="button" id="tabRegister" class="segmented-btn {{ 'active' if invite_info else '' }}">Create Account</button>
+    {% if error %}<div class="alert-banner alert-error">{{ error }}</div>{% endif %}
+
+    {% if mode == 'register' or invite_info %}
+    <div class="segmented">
+      <a class="segmented-btn" href="/?mode=login">Sign In</a>
+      <span class="segmented-btn active">Create Account</span>
     </div>
-
-    <div id="authError" class="alert-banner alert-error hidden"></div>
-
-    <form id="authForm">
-      <input type="hidden" id="inviteCode" value="{{ invite_code or '' }}" />
-
-      <div id="loginFields" class="{{ 'hidden' if invite_info else '' }}">
-        <div class="field-group">
-          <label class="field-label" for="loginIdentifier">Phone number or @username</label>
-          <input class="input" id="loginIdentifier" type="text" placeholder="@usman or +92 300 1234567" autocomplete="username" />
-        </div>
-      </div>
-
-      <div id="registerFields" class="{{ '' if invite_info else 'hidden' }}">
-        <div class="field-group">
-          <label class="field-label" for="regDisplayName">Display Name</label>
-          <input class="input" id="regDisplayName" type="text" placeholder="Usman Ali" value="{{ invite_info.contactName if invite_info else '' }}" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="regPhone">Phone Number</label>
-          <input class="input" id="regPhone" type="tel" placeholder="+92 300 1234567" value="{{ invite_info.phone if invite_info else '' }}" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="regUsername">@username</label>
-          <input class="input" id="regUsername" type="text" placeholder="@usman.ali" />
-          <div id="usernameHint" class="helper-text">Letters, numbers, dots, underscores (3-24 chars).</div>
-        </div>
-      </div>
-
+    <form method="post" action="/auth{% if invite_code %}?invite={{ invite_code | urlencode }}{% endif %}">
+      <input type="hidden" name="mode" value="register" />
+      <input type="hidden" name="inviteCode" value="{{ invite_code or '' }}" />
       <div class="field-group">
-        <label class="field-label" for="authPassword">Password</label>
-        <input class="input" id="authPassword" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+        <label class="field-label" for="displayName">Display Name</label>
+        <input class="input" id="displayName" name="displayName" type="text" maxlength="80" required value="{{ values.displayName if values else (invite_info.contactName if invite_info else '') }}" autocomplete="name" />
       </div>
-
-      <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full">
-        {{ 'Create Account' if invite_info else 'Sign In' }}
-      </button>
+      <div class="field-group">
+        <label class="field-label" for="phone">Phone Number</label>
+        <input class="input" id="phone" name="phone" type="tel" required value="{{ values.phone if values else (invite_info.phone if invite_info else '') }}" autocomplete="tel" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="username">@username</label>
+        <input class="input" id="username" name="username" type="text" minlength="3" maxlength="31" required value="{{ values.username if values else '' }}" autocomplete="username" />
+        <div class="helper-text">Letters, numbers, dots, and underscores (3–30 characters). Availability is checked when you submit.</div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" minlength="6" required autocomplete="new-password" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Create Account</button>
     </form>
+    {% else %}
+    <div class="segmented">
+      <span class="segmented-btn active">Sign In</span>
+      <a class="segmented-btn" href="/?mode=register">Create Account</a>
+    </div>
+    <form method="post" action="/auth">
+      <input type="hidden" name="mode" value="login" />
+      <div class="field-group">
+        <label class="field-label" for="identifier">Phone number or @username</label>
+        <input class="input" id="identifier" name="identifier" type="text" required value="{{ values.identifier if values else '' }}" autocomplete="username" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" required autocomplete="current-password" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+    </form>
+    {% endif %}
   </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script src="/static/js/auth.js"></script>
 {% endblock %}

@@ -1,10 +1,14 @@
+import binascii
 import json
 import random
+import struct
 import time
 import urllib.error
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from urllib.parse import quote
 
 import pytest
 from websockets.sync.client import connect
@@ -27,6 +31,45 @@ def request(base, method, path, token=None, body=None):
         return status, json.loads(raw)
     except ValueError:
         return status, raw.decode()
+
+
+def upload_avatar(base, token, image, content_type="image/png"):
+    boundary = "messenger-test-boundary"
+    payload = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="profile.png"\r\n'
+        f"Content-Type: {content_type}\r\n\r\n"
+    ).encode() + image + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(
+        base + "/api/profile/avatar",
+        data=payload,
+        headers={
+            "X-Requested-With": "UsmanMessenger",
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            raw, status = response.read(), response.status
+    except urllib.error.HTTPError as error:
+        raw, status = error.read(), error.code
+    return status, json.loads(raw)
+
+
+def tiny_png():
+    def chunk(kind, data):
+        body = kind + data
+        crc = binascii.crc32(body) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", crc)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00"))
+        + chunk(b"IEND", b"")
+    )
 
 
 def new_account(name="Test User"):
@@ -195,6 +238,69 @@ def test_contacts_groups_reactions_and_settings(chat):
     assert request(b, "GET", "/api/calls", alice)[0] == 200
     assert request(b, "DELETE", "/api/calls", alice)[0] == 200
     assert request(b, "GET", "/api/users/search?q=Alice%20K", bob)[1]["users"]
+
+
+def test_user_search_requires_query_and_never_returns_private_fields(servers):
+    a, _ = servers
+    (_, alice_token), (bob, _) = register(a, "Alice Example"), register(a, "Bob Example")
+    assert request(a, "GET", "/api/users/search", alice_token)[1]["users"] == []
+    assert request(a, "GET", "/api/users/search?q=A", alice_token)[0] == 400
+    status, data = request(a, "GET", "/api/users/search?q=Bob", alice_token)
+    assert status == 200 and len(data["users"]) == 1
+    result = data["users"][0]
+    assert result["displayName"] == "Bob Example"
+    assert result["username"]
+    assert "phone" not in result and "safetyNumber" not in result
+    assert request(a, "GET", "/api/users/search?q=" + quote(bob["phone"]), alice_token)[1]["users"] == []
+    assert request(a, "GET", "/api/users/search?q=%25x", alice_token)[1]["users"] == []
+    assert request(a, "GET", "/api/users/search?q=Bob")[0] == 401
+
+
+def test_profile_picture_upload_remove_and_login_persistence(servers):
+    base, _ = servers
+    user, token = register(base, "Avatar User")
+    status, uploaded = upload_avatar(base, token, tiny_png())
+    assert status == 201
+    avatar_url = uploaded["user"]["avatarUrl"]
+    assert avatar_url.startswith("/api/profile/avatar/avatar_")
+    assert request(base, "GET", avatar_url)[0] == 401
+    raw_req = urllib.request.Request(base + avatar_url, headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(raw_req, timeout=20) as response:
+        assert response.status == 200 and response.read().startswith(b"\x89PNG")
+
+    assert request(base, "POST", "/api/auth/logout", token)[0] == 200
+    status, login = request(base, "POST", "/api/auth/login",
+                            body={"identifier": user["username"], "password": PASSWORD})
+    assert status == 200 and login["user"]["avatarUrl"] == avatar_url
+    status, removed = request(base, "DELETE", "/api/profile/avatar", login["token"])
+    assert status == 200 and removed["user"]["avatarUrl"] is None
+    assert request(base, "GET", avatar_url, login["token"])[0] == 404
+
+    status, invalid = upload_avatar(base, login["token"], b"<svg></svg>", "image/svg+xml")
+    assert status == 400 and "image" in invalid["error"].lower()
+
+
+def test_presence_visibility_and_unsaved_phone_privacy(chat):
+    a, b = chat["a"], chat["b"]
+    alice, bob = chat["alice"], chat["bob"]
+    alice_token, bob_token = chat["alice_token"], chat["bob_token"]
+    assert request(a, "GET", "/api/conversations", alice_token)[1]["conversations"][0]["phone"] is None
+    assert request(b, "PATCH", "/api/settings", bob_token,
+                   {"lastSeenVisibility": "Nobody"})[0] == 200
+    with open_socket(b, bob_token):
+        conversations = request(a, "GET", "/api/conversations", alice_token)[1]["conversations"]
+        assert conversations[0]["isOnline"] is False
+        assert conversations[0]["lastSeenAt"] is None
+        assert request(b, "PATCH", "/api/settings", bob_token,
+                       {"lastSeenVisibility": "Contacts"})[0] == 200
+        conversations = request(a, "GET", "/api/conversations", alice_token)[1]["conversations"]
+        assert conversations[0]["isOnline"] is False
+        request(b, "POST", "/api/contacts", bob_token,
+                {"name": alice["displayName"], "phone": alice["phone"]})
+        conversations = request(a, "GET", "/api/conversations", alice_token)[1]["conversations"]
+        assert conversations[0]["isOnline"] is True
+    assert request(b, "PATCH", "/api/settings", bob_token,
+                   {"lastSeenVisibility": "Anyone"})[0] == 400
 
 
 def test_strangers_cannot_read_or_post(chat):
